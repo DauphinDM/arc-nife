@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Arc Nife — Nife language support for the Arc editor" width="100%">
+  <img src="assets/banner.png" alt="Nife + Arc" width="100%">
 </p>
 
 # Arc Nife
