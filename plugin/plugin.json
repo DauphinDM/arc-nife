@@ -1,0 +1,16 @@
+{
+  "id": "arc-nife",
+  "name": "Nife",
+  "version": "0.1.0",
+  "description": "Write, compile, run, and debug Nife programs in Arc with syntax highlighting, IntelliSense, diagnostics, breakpoints, stepping, locals, and watches.",
+  "main": "main.js",
+  "author": "snobbleDobble",
+  "repository": "https://github.com/DauphinDM/arc-nife",
+  "tags": [
+    "language",
+    "nife",
+    "compiler",
+    "debugger"
+  ],
+  "icon": "icon.png"
+}

@@ -1,0 +1,13 @@
+{
+  "name": "arc-nife",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Nife language, build, run, and debug plugin for Arc",
+  "repository": "https://github.com/DauphinDM/arc-nife",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "node scripts/build.mjs && node --test tests/*.test.mjs"
+  }
+}

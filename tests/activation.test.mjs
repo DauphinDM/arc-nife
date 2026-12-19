@@ -1,0 +1,410 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { activate } from "../plugin/main.js";
+import { createMockArc } from "./mock-arc.mjs";
+
+const HELLO = `using std;
+
+public void Main() {
+    Console.WriteLine("Hello from Nife");
+}
+`;
+
+function setup(overrides = {}) {
+  const mock = createMockArc({
+    files: {
+      "build/nifec": "fake compiler",
+      "examples/hello.nife": HELLO,
+      "examples/broken.nife": `using std;\npublic void Main() {\n    i32 x = "bad";\n}\n`,
+      "lib/Math.nife": `namespace Math;\nusing std;\npublic f64 Abs(f64 x) => x < 0.0 ? -x : x;\n`,
+      ...(overrides.files ?? {}),
+    },
+    config: {
+      target: "linux-x64",
+      diagnoseOnSave: false,
+      ...(overrides.config ?? {}),
+    },
+    exec: overrides.exec ?? (() => ({ code: 0, stdout: "", stderr: "" })),
+    spawn: overrides.spawn,
+    showInputBox: overrides.showInputBox,
+    showQuickPick: overrides.showQuickPick,
+    platform: overrides.platform,
+  });
+  mock.api.__setActiveEditor(overrides.active ?? "examples/hello.nife");
+  return mock;
+}
+
+const tick = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("activates contributions, language providers, commands, shortcuts and status", async (t) => {
+  const { api, state } = setup();
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+
+  assert.ok(state.configSchema, "configuration schema registered");
+  for (const key of ["compilerPath", "libraryPath", "target", "outputDirectory", "programArgs", "diagnoseOnSave", "stopOnEntry"]) {
+    assert.ok(state.configSchema.properties[key], `missing config property ${key}`);
+  }
+  assert.equal(state.languages.length, 1);
+  assert.equal(state.languages[0].id, "nife");
+  assert.ok(state.languages[0].monarch, "monarch tokenizer present");
+  assert.ok(state.providers.length >= 7, "language providers registered");
+  for (const kind of ["completion", "hover", "definition", "signatureHelp", "documentSymbol", "workspaceSymbol", "folding"]) {
+    assert.ok(state.providers.some((entry) => entry.kind === kind), `missing provider ${kind}`);
+  }
+  for (const id of [
+    "new-project", "build", "run", "run-with-args", "run-in-terminal", "stop-run",
+    "debug.start", "debug.pause", "debug.step-over", "debug.step-into", "debug.step-out",
+    "debug.stop", "debug.restart", "debug.toggle-breakpoint", "debug.open", "select-target",
+  ]) {
+    assert.ok(state.commands.has(`arc-nife:${id}`), `missing command ${id}`);
+  }
+  const shortcuts = new Map(state.keybindings.map((entry) => [entry.commandId.replace(/^arc-nife:/, ""), entry.shortcut]));
+  assert.equal(shortcuts.get("build"), "Ctrl+Shift+B");
+  assert.equal(shortcuts.get("run"), "Ctrl+F5");
+  assert.equal(shortcuts.get("debug.start"), "F5");
+  assert.equal(shortcuts.get("debug.step-over"), "F10");
+  assert.equal(shortcuts.get("debug.step-into"), "F11");
+  assert.equal(shortcuts.get("debug.step-out"), "Shift+F11");
+  assert.equal(shortcuts.get("debug.stop"), "Shift+F5");
+  assert.equal(shortcuts.get("debug.toggle-breakpoint"), "F9");
+  assert.equal(state.actions.length, 4);
+  assert.equal(state.contextMenuItems.length, 3);
+  assert.ok(state.statusItems.has("status"));
+  assert.equal(state.context.get("arc-nife.enabled"), true);
+  assert.ok(state.panels.get("debugger"), "debugger panel registered");
+  assert.ok(state.panels.get("new-project"), "new project panel registered");
+  assert.equal(state.panels.get("new-project").title, "New Nife Project");
+  await state.commands.get("arc-nife:new-project").run();
+  assert.ok(state.openedPanels.includes("new-project"));
+  const newAction = state.actions.find((action) => action.id === "new-project");
+  assert.ok(newAction);
+  newAction.onClick();
+  assert.equal(state.openedPanels.filter((id) => id === "new-project").length, 2);
+});
+
+test("build command compiles the active file and reports success", async (t) => {
+  const { api, state } = setup();
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+
+  const result = await state.commands.get("arc-nife:build").run();
+  assert.equal(result.ok, true);
+  assert.ok(state.saveCalls.includes("examples/hello.nife"));
+  const compile = state.execCalls.at(-1);
+  assert.equal(compile.executable, "/workspace/build/nifec");
+  assert.deepEqual(compile.args, ["--target", "linux-x64", "-o", "build/nife/hello", "--lib-dir", "/workspace/lib", "examples/hello.nife"]);
+  assert.equal(compile.opts.cwd, "/workspace");
+  assert.match(api.__outputText(), /Build succeeded: build\/nife\/hello/);
+  assert.ok(state.notifications.some((entry) => /Nife build succeeded/.test(entry.message)));
+  assert.equal(state.statusItems.get("status").text, "Nife: Build succeeded");
+  assert.equal(state.diagnostics.get("nife").markers.size, 0);
+});
+
+test("build failure publishes compiler diagnostics with mapped offsets", async (t) => {
+  const { api, state } = setup({
+    active: "examples/broken.nife",
+    exec: () => ({
+      code: 1,
+      stdout: "",
+      stderr: "/workspace/examples/broken.nife:3:13: error[E0310]: type mismatch: expected 'i32', found 'str'\n",
+    }),
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+
+  const result = await state.commands.get("arc-nife:build").run();
+  assert.equal(result.ok, false);
+  const markers = state.diagnostics.get("nife").markers.get("examples/broken.nife");
+  assert.equal(markers.length, 1);
+  assert.equal(markers[0].severity, "error");
+  assert.equal(markers[0].code, "E0310");
+  assert.match(markers[0].message, /type mismatch/);
+  const lines = `using std;\npublic void Main() {\n    i32 x = "bad";\n}\n`.split("\n");
+  const expected = lines[0].length + 1 + lines[1].length + 1 + 12;
+  assert.equal(markers[0].from, expected);
+  assert.equal(state.statusItems.get("status").text, "Nife: 1 error");
+  assert.ok(api.__outputText().includes("error[E0310]"));
+  assert.ok(state.notifications.some((entry) => /Nife build failed/.test(entry.message)));
+});
+
+test("unlocated compiler errors still mark the active file", async (t) => {
+  const { api, state } = setup({
+    exec: () => ({ code: 1, stdout: "", stderr: "nifec: library 'Missing' not found\n" }),
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+  const result = await state.commands.get("arc-nife:build").run();
+  assert.equal(result.ok, false);
+  const markers = state.diagnostics.get("nife").markers.get("examples/hello.nife");
+  assert.ok(markers && markers.length === 1);
+  assert.match(markers[0].message, /library 'Missing' not found/);
+});
+
+test("diagnoseOnSave compiles quietly and updates diagnostics", async (t) => {
+  let fail = false;
+  const { api, state } = setup({
+    config: { diagnoseOnSave: true },
+    exec: () => fail
+      ? { code: 1, stdout: "", stderr: "/workspace/examples/hello.nife:3:5: error[E0321]: use of undeclared identifier 'x'\n" }
+      : { code: 0, stdout: "", stderr: "" },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+  const beforeNotifications = state.notifications.length;
+  const beforeShow = state.outputChannels[0].showCount;
+
+  api.__emitSaved("examples/hello.nife");
+  await tick(40);
+  assert.equal(state.execCalls.length, 1);
+  assert.equal(state.notifications.length, beforeNotifications);
+  assert.equal(state.outputChannels[0].showCount, beforeShow);
+  assert.equal(state.diagnostics.get("nife").markers.size, 0);
+
+  fail = true;
+  api.__emitSaved("examples/hello.nife");
+  await tick(40);
+  assert.equal(state.execCalls.length, 2);
+  const markers = state.diagnostics.get("nife").markers.get("examples/hello.nife");
+  assert.equal(markers.length, 1);
+  assert.equal(markers[0].code, "E0321");
+  assert.equal(state.notifications.length, beforeNotifications);
+  assert.equal(state.statusItems.get("status").text, "Nife: 1 error");
+});
+
+test("manual build is not blocked when saving emits the saved event", async (t) => {
+  const { api, state } = setup({ config: { diagnoseOnSave: true } });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+  api.editor.save = async (path) => {
+    state.saveCalls.push(path);
+    api.__emitSaved(path);
+    return true;
+  };
+  const result = await state.commands.get("arc-nife:build").run();
+  assert.equal(result.ok, true);
+  assert.equal(state.execCalls.length, 1, "save-triggered diagnose does not race the manual build");
+  assert.ok(state.notifications.some((entry) => /Nife build succeeded/.test(entry.message)));
+  assert.ok(!state.notifications.some((entry) => /already running/.test(entry.message)));
+});
+
+test("run compiles, spawns with configured args, streams output, and exits", async (t) => {
+  const { api, state } = setup({
+    config: { programArgs: "base64 hello", diagnoseOnSave: false },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+
+  const ok = await state.commands.get("arc-nife:run").run();
+  assert.equal(ok, true);
+  assert.equal(state.spawnCalls.length, 1);
+  const spawn = state.spawnCalls[0];
+  assert.equal(spawn.executable, "/workspace/build/nife/hello");
+  assert.deepEqual(spawn.args, ["base64", "hello"]);
+  assert.equal(spawn.opts.cwd, "/workspace");
+  const proc = state.processes[0];
+  proc.stdout("aGVsbG8=");
+  proc.stderr("warn");
+  proc.exit(0);
+  assert.match(api.__outputText(), /aGVsbG8=/);
+  assert.match(api.__outputText(), /warn/);
+  assert.match(api.__outputText(), /aGVsbG8=warn\nProcess exited with code 0/);
+  assert.equal(state.statusItems.get("status").text, "Nife: Exited (0)");
+});
+
+test("run with arguments prompts, run in terminal quotes, and stop kills the process", async (t) => {
+  let prompted = "";
+  let placeholder = "";
+  const { api, state } = setup({
+    config: { programArgs: "", diagnoseOnSave: false },
+    showInputBox: async (options) => {
+      prompted = options.value;
+      placeholder = options.placeHolder;
+      return "hex 'two words'";
+    },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+
+  await state.commands.get("arc-nife:build").run();
+  state.saveCalls.length = 0;
+  const ran = await state.commands.get("arc-nife:run-with-args").run();
+  assert.equal(ran, true);
+  assert.equal(prompted, "");
+  assert.equal(placeholder, "Ada 'two words'");
+  assert.deepEqual(state.spawnCalls.at(-1).args, ["hex", "two words"]);
+
+  const firstProcess = state.processes.at(-1);
+  assert.equal(firstProcess.stopped, false);
+  const terminalRan = await state.commands.get("arc-nife:run-in-terminal").run();
+  assert.equal(terminalRan, true);
+  assert.equal(firstProcess.stopped, true, "starting another run stops the previous binary before compiling");
+  assert.equal(state.openedTerminals.length, 1);
+  assert.equal(state.openedTerminals[0], "'./build/nife/hello'");
+
+  state.config.set("programArgs", "hex 'two words'");
+  await state.commands.get("arc-nife:run-in-terminal").run();
+  assert.equal(state.openedTerminals.at(-1), "'./build/nife/hello' 'hex' 'two words'");
+
+  state.config.set("programArgs", "");
+  assert.equal(await state.commands.get("arc-nife:run").run(), true);
+  const running = state.processes.at(-1);
+  assert.notEqual(running, firstProcess);
+  const stopped = await state.commands.get("arc-nife:stop-run").run();
+  assert.equal(stopped, true);
+  assert.equal(running.stopped, true);
+  assert.equal(state.statusItems.get("status").text, "Nife: Stopped");
+});
+
+test("debug command toggles breakpoints, pauses, continues, and exits", async (t) => {
+  const { api, state } = setup();
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+
+  api.__setActiveEditor("examples/hello.nife", 4);
+  const toggled = await state.commands.get("arc-nife:debug.toggle-breakpoint").run();
+  assert.deepEqual(toggled, { path: "examples/hello.nife", line: 4, enabled: true });
+  assert.deepEqual(api.storage.workspace.get("breakpoints", {}), { "examples/hello.nife": [4] });
+
+  const session = await state.commands.get("arc-nife:debug.start").run();
+  assert.ok(session, "debug session started");
+  assert.ok(state.openedPanels.includes("debugger"));
+  await tick(30);
+  const paused = session.getState();
+  assert.equal(paused.status, "paused");
+  assert.equal(paused.reason, "breakpoint");
+  assert.equal(paused.frames[0].path, "examples/hello.nife");
+  assert.equal(paused.frames[0].line, 4);
+
+  const continued = await state.commands.get("arc-nife:debug.start").run();
+  assert.equal(continued, session);
+  await tick(40);
+  const ended = session.getState();
+  assert.equal(ended.status, "exited");
+  assert.equal(ended.exitCode, 0);
+  assert.match(ended.output ?? "", /Hello from Nife/);
+
+  api.__setActiveEditor("examples/hello.nife", 4);
+  const toggledOff = await state.commands.get("arc-nife:debug.toggle-breakpoint").run();
+  assert.deepEqual(toggledOff, { path: "examples/hello.nife", line: 4, enabled: false });
+  assert.deepEqual(api.storage.workspace.get("breakpoints", {}), {});
+});
+
+test("workspace change resets status and cleanup releases listeners and watchers", async (t) => {
+  const { api, state } = setup();
+  const cleanup = await activate(api);
+  await tick();
+  api.events.emit("workspace:changed", { path: "/workspace" });
+  assert.equal(state.statusItems.get("status").text, "Nife: Idle");
+  assert.ok(state.watched.length >= 1);
+
+  cleanup();
+  assert.equal(state.context.get("arc-nife.enabled"), false);
+  assert.equal(state.watched.length, 0);
+  assert.equal(state.providers.length, 0);
+  assert.equal(state.keybindings.length, 0);
+  assert.equal(state.eventHandlers.get("workspace:changed")?.size ?? 0, 0);
+  assert.equal(state.editorHandlers.get("saved")?.size ?? 0, 0);
+});
+
+test("diagnoseOnSave skips library modules without Main and Build explains why", async (t) => {
+  const { api, state } = setup({
+    active: "lib/Math.nife",
+    config: { diagnoseOnSave: true },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+
+  api.__emitSaved("lib/Math.nife");
+  await tick(40);
+  assert.equal(state.execCalls.length, 0, "library save does not invoke nifec");
+  assert.equal(state.diagnostics.get("nife").markers.size, 0);
+  assert.equal(state.notifications.length, 0);
+
+  const result = await state.commands.get("arc-nife:build").run();
+  assert.equal(result.ok, false);
+  assert.equal(result.skipped, true);
+  assert.match(result.error, /No public Main function/);
+  assert.equal(state.execCalls.length, 0);
+  assert.ok(state.notifications.some((entry) => /No public Main function/.test(entry.message)));
+});
+
+test("context menu targets explicit files and rejects directory targets", async (t) => {
+  const { api, state } = setup({
+    files: {
+      "examples/other.nife": `using std;\n\npublic void Main() {\n    Console.WriteLine("Other");\n}\n`,
+    },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+
+  const buildItem = state.contextMenuItems.find((item) => item.id === "nife-build");
+  const runItem = state.contextMenuItems.find((item) => item.id === "nife-run");
+  const debugItem = state.contextMenuItems.find((item) => item.id === "nife-debug");
+  assert.ok(buildItem && runItem && debugItem);
+
+  assert.equal(await buildItem.onClick({ target: { kind: "directory", path: "examples" } }), null);
+  assert.equal(await runItem.onClick({ target: { kind: "directory", path: "examples" } }), false);
+  assert.equal(state.execCalls.length, 0, "directory actions do not fall back to the active file");
+  assert.ok(state.notifications.some((entry) => /Open a \.nife file first/.test(entry.message)));
+
+  assert.equal(await runItem.onClick({ target: { kind: "file", path: "examples/other.nife" } }), true);
+  assert.equal(state.spawnCalls.at(-1).executable, "/workspace/build/nife/other");
+
+  const session = await debugItem.onClick({ target: { kind: "file", path: "examples/other.nife" } });
+  assert.ok(session, "context debug starts a debug session");
+  await tick(40);
+  assert.equal(session.getState().status, "exited");
+  assert.match(session.getState().output ?? "", /Other/);
+});
+
+test("POSIX terminal commands always single-quote arguments including shell metacharacters", async (t) => {
+  const { api, state } = setup({
+    config: { programArgs: `#tag ~/file 'a b' "$HOME" a;b "it's"` },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+  assert.equal(await state.commands.get("arc-nife:run-in-terminal").run(), true);
+  assert.equal(
+    state.openedTerminals.at(-1),
+    `'./build/nife/hello' '#tag' '~/file' 'a b' '$HOME' 'a;b' 'it'\\''s'`,
+  );
+});
+
+test("Windows args preserve backslashes and terminal uses an encoded PowerShell command", async (t) => {
+  const { api, state } = setup({
+    platform: "windows",
+    config: {
+      target: "windows-x64",
+      programArgs: `C:\\work\\file.nife "two words" "it's" a&calc`,
+    },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+
+  assert.equal(await state.commands.get("arc-nife:run").run(), true);
+  const spawn = state.spawnCalls.at(-1);
+  assert.equal(spawn.executable, "/workspace/build/nife/hello.exe");
+  assert.deepEqual(spawn.args, ["C:\\work\\file.nife", "two words", "it's", "a&calc"]);
+
+  assert.equal(await state.commands.get("arc-nife:run-in-terminal").run(), true);
+  const command = state.openedTerminals.at(-1);
+  assert.match(command, /^powershell\.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand [A-Za-z0-9+/=]+$/);
+  const script = Buffer.from(command.split(" ").at(-1), "base64").toString("utf16le");
+  assert.equal(
+    script,
+    `$ErrorActionPreference='Stop'; & '.\\build\\nife\\hello.exe' 'C:\\work\\file.nife' 'two words' 'it''s' 'a&calc'`,
+  );
+});
