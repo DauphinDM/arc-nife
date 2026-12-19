@@ -704,6 +704,7 @@ const NifeWorkspace = (() => {
       throw error;
     }
     for (const fn of parsed.functions) attachDebugSource(fn, displayPathValue, openPath, moduleName);
+    parsed.sourceText = text;
     return parsed;
   }
 

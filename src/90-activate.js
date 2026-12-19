@@ -626,6 +626,7 @@ async function NifeActivate(api) {
   const language = NifeLanguage.register(api, { index });
   const debuggerController = NifeDebugger.createController(api, {
     output,
+    stopOnEntry: () => configBool("stopOnEntry", false),
     loadProgram: async () => {
       const path = debugTargetPath || activeNifePath();
       if (!path) throw new Error("Open a .nife file first.");
@@ -820,35 +821,43 @@ async function NifeActivate(api) {
     // status registration is best-effort
   }
 
-  const registerAction = (definition) => {
-    api.ui.registerAction(definition);
+  const toolbarIcon = (name, path, fallback) => {
+    try {
+      if (typeof api.icons?.register !== "function") return fallback;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="none" d="${path}"/></svg>`;
+      const off = api.icons.register(name, svg);
+      if (typeof off === "function") cleanupFns.push(off);
+      return name;
+    } catch {
+      return fallback;
+    }
   };
-  registerAction({
+  api.ui.registerAction({
     id: "new-project",
-    label: "New Nife",
-    title: "Nife: New Project…",
-    icon: "puzzle",
+    label: "New Nife project",
+    title: "New Nife project from a preset",
+    icon: toolbarIcon("new-project", "M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM9 13h6m-3-3v6", "puzzle"),
     onClick: () => templateController.openPanel(),
   });
-  registerAction({
+  api.ui.registerAction({
     id: "build",
-    label: "Build",
-    title: "Nife: Build Active File",
-    icon: "puzzle",
+    label: "Build Nife file",
+    title: "Build active Nife file (Ctrl+Shift+B)",
+    icon: toolbarIcon("build", "M8 5q5-5 10 0l4 4-4 4-3-3-3 3-3-3 3-3ZM9 10l-6 6 3 3 6-6", "puzzle"),
     onClick: () => void buildCommand(),
   });
-  registerAction({
+  api.ui.registerAction({
     id: "run",
-    label: "Run Nife",
-    title: "Nife: Run Active File",
-    icon: "globe",
+    label: "Run Nife file",
+    title: "Build and run active Nife file (Ctrl+F5)",
+    icon: toolbarIcon("run", "M6 3l15 9-15 9Z", "globe"),
     onClick: () => void runCommand(),
   });
-  registerAction({
+  api.ui.registerAction({
     id: "debug",
     label: "Debug Nife",
-    title: "Nife: Start Debugging",
-    icon: "server",
+    title: "Start or continue Nife debugging (F5)",
+    icon: toolbarIcon("debug", "M6 9h12v6a6 6 0 0 1-12 0ZM8 9V8a4 4 0 0 1 8 0v1M9 5 7 3m8 2 2-2M6 10 3 7m15 3 3-3M6 14H2m16 0h4M7 18l-3 3m13-3 3 3M12 14v7", "server"),
     onClick: () => void debugStart(),
   });
 

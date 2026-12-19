@@ -100,6 +100,12 @@ class FakeNode {
   focus() {
     if (this.ownerDocument) this.ownerDocument.activeElement = this;
   }
+
+  setSelectionRange(start, end, direction = "none") {
+    this.selectionStart = start;
+    this.selectionEnd = end;
+    this.selectionDirection = direction;
+  }
 }
 
 class FakeDocument {
@@ -170,6 +176,7 @@ test("every preset renders main and README with unique content", () => {
   const uiMain = NifeTemplates.renderPresetFiles("ui", "My App")[0].content;
   const uiReadme = NifeTemplates.renderPresetFiles("ui", "My App")[1].content;
   assert.match(uiMain, /Window\.Open/);
+  assert.match(uiMain, /peak > 0 \? value \* 160 \/ peak : 0/);
   assert.match(uiReadme, /SDL2/);
   assert.match(uiReadme, /Use Run instead/);
   assert.doesNotMatch(uiReadme, /\*\*Debug\*\* \(`F5`\)/);
@@ -313,6 +320,129 @@ test("controller panel lists presets, switches detail, validates names, and crea
   assert.equal(state.eventHandlers.get("workspace:changed")?.size ?? 0, 0);
 });
 
+test("editing the project name after success preserves focus and caret", async () => {
+  const mock = createMockArc({ files: {} });
+  const controller = NifeTemplates.createController(mock.api, {});
+  const panel = mock.state.panels.get("new-project");
+  const documentRef = new FakeDocument();
+  const container = documentRef.createElement("div");
+  panel.mount(container);
+  const created = await controller.create();
+  assert.equal(created.ok, true);
+  assert.match(textOf(container), /created in hello-cli/);
+
+  const input = findAll(container, (node) => node.tagName === "INPUT")[0];
+  documentRef.activeElement = input;
+  input.focus();
+  input.value = "Hello Xcli";
+  input.setSelectionRange(7, 9, "backward");
+  input.dispatchEvent("input");
+  const next = findAll(container, (node) => node.tagName === "INPUT")[0];
+  assert.notEqual(next, input);
+  assert.equal(documentRef.activeElement, next);
+  assert.deepEqual([next.selectionStart, next.selectionEnd, next.selectionDirection], [7, 9, "backward"]);
+  assert.equal(next.value, "Hello Xcli");
+  assert.match(textOf(container), /namespace HelloXcli;/);
+  assert.doesNotMatch(textOf(container), /created in/);
+  controller.dispose();
+});
+
+test("project picker previews both files with keyboard tabs, line numbers and early actions", async () => {
+  const mock = createMockArc({ files: {} });
+  const controller = NifeTemplates.createController(mock.api, {});
+  const panel = mock.state.panels.get("new-project");
+  const documentRef = new FakeDocument();
+  const container = documentRef.createElement("div");
+  panel.mount(container);
+  const all = findAll(container, () => true);
+  const input = findAll(container, (node) => node.tagName === "INPUT")[0];
+  const destination = findAll(container, (node) => node.id === "nife-project-destination")[0];
+  const validation = findAll(container, (node) => node.id === "nife-project-validation")[0];
+  const createButton = findAll(container, (node) => node.getAttribute("data-role") === "create-project")[0];
+  const hasClass = (node, name) => String(node.className || "").split(/\s+/).includes(name);
+  const preview = findAll(container, (node) => hasClass(node, "nife-projects-code"))[0];
+  assert.ok(all.indexOf(input) < all.indexOf(destination));
+  assert.ok(all.indexOf(destination) < all.indexOf(validation));
+  assert.ok(all.indexOf(validation) < all.indexOf(createButton));
+  assert.ok(all.indexOf(createButton) < all.indexOf(preview));
+  assert.equal(preview.getAttribute("aria-label"), "src/main.nife");
+  assert.equal(preview.getAttribute("role"), "tabpanel");
+  assert.equal(input.getAttribute("aria-invalid"), "false");
+  assert.equal(input.getAttribute("aria-describedby"), "nife-project-destination nife-project-validation");
+
+  const css = mock.state.styles.find((entry) => entry.includes(".nife-projects"));
+  assert.match(css, /container: nife-project \/ inline-size/);
+  assert.match(css, /@container nife-project/);
+  assert.match(css, /nife-projects-line::before/);
+  assert.doesNotMatch(css, /text-transform:\s*uppercase/);
+  assert.doesNotMatch(css, /gradient\(/);
+
+  const tabs = findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("role") === "tab");
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ["src/main.nife", "README.md"]);
+  assert.equal(tabs[0].getAttribute("aria-selected"), "true");
+  assert.equal(tabs[1].getAttribute("aria-selected"), "false");
+  assert.equal(tabs[0].tabIndex, 0);
+  assert.equal(tabs[1].tabIndex, -1);
+  const lines = findAll(preview, (node) => hasClass(node, "nife-projects-line"));
+  assert.equal(lines.length, Number.parseInt(findAll(container, (node) => hasClass(node, "nife-projects-preview-lines"))[0].textContent, 10));
+  assert.ok(findAll(preview, (node) => hasClass(node, "nife-projects-keyword")).length > 0);
+  assert.equal(lines[0].textContent, "namespace HelloCli;\n");
+  assert.match(lines[0].textContent, /^namespace/);
+
+  tabs[1].dispatchEvent("click");
+  assert.equal(documentRef.activeElement, tabs[1]);
+  assert.equal(tabs[0].getAttribute("aria-selected"), "false");
+  assert.equal(tabs[1].getAttribute("aria-selected"), "true");
+  assert.equal(tabs[1].tabIndex, 0);
+  assert.equal(tabs[0].tabIndex, -1);
+  assert.equal(preview.getAttribute("aria-label"), "README.md");
+  assert.equal(preview.getAttribute("aria-labelledby"), "nife-project-tab-1");
+  assert.match(textOf(preview), /^# Hello Cli\n/);
+  assert.match(textOf(preview), /nifec --target linux-x64/);
+  assert.ok(findAll(preview, (node) => hasClass(node, "nife-projects-keyword")).length === 0);
+  assert.ok(findAll(preview, (node) => node.innerHTML !== "").length === 0, "preview uses text nodes");
+
+  tabs[1].dispatchEvent("keydown", { key: "ArrowLeft" });
+  assert.equal(documentRef.activeElement, tabs[0]);
+  assert.equal(tabs[0].getAttribute("aria-selected"), "true");
+  assert.equal(preview.getAttribute("aria-label"), "src/main.nife");
+  tabs[0].dispatchEvent("keydown", { key: "End" });
+  assert.equal(documentRef.activeElement, tabs[1]);
+  assert.equal(preview.getAttribute("aria-label"), "README.md");
+  tabs[1].dispatchEvent("keydown", { key: "Home" });
+  assert.equal(documentRef.activeElement, tabs[0]);
+  assert.equal(preview.getAttribute("aria-label"), "src/main.nife");
+
+  const beforeLines = findAll(preview, (node) => hasClass(node, "nife-projects-line"));
+  const namespaceLine = beforeLines.find((line) => /^namespace /.test(line.textContent));
+  const usageLine = beforeLines.find((line) => line.textContent.includes("private void Usage"));
+  const namespaceSpan = namespaceLine.children[0];
+  const usageSpan = usageLine.children[0];
+  input.value = "My App";
+  input.dispatchEvent("input");
+  await flush(20);
+  assert.equal(findAll(container, (node) => node.tagName === "INPUT")[0], input);
+  const afterLines = findAll(preview, (node) => hasClass(node, "nife-projects-line"));
+  assert.equal(afterLines.length, beforeLines.length);
+  assert.equal(afterLines[0], beforeLines[0]);
+  assert.equal(findAll(preview, (node) => hasClass(node, "nife-projects-keyword")).length > 0, true);
+  assert.match(usageLine.textContent, /private void Usage/);
+  assert.equal(usageLine.children[0], usageSpan);
+  assert.notEqual(namespaceLine.children[0], namespaceSpan);
+  assert.equal(namespaceLine.textContent, "namespace MyApp;\n");
+
+  input.value = "../evil";
+  input.dispatchEvent("input");
+  await flush(20);
+  assert.equal(controller.getState().folderExists, false);
+  assert.equal(validation.classList.contains("nife-projects-validation--visible"), true);
+  assert.match(validation.textContent, /Path separators are not allowed/);
+  assert.equal(input.getAttribute("aria-invalid"), "true");
+  assert.equal(createButton.disabled, true);
+  assert.doesNotMatch(textOf(preview), /evil/);
+  controller.dispose();
+});
+
 test("no-workspace panel opens a folder picker and updates after workspace change", async () => {
   const mock = createMockArc({
     files: {},
@@ -388,6 +518,22 @@ test("preset templates compile and run with real nifec", async (t) => {
       const ran = await run(output, ["--test"]);
       assert.equal(ran.code, 0, `ui template failed: ${ran.stderr}`);
       assert.match(ran.stdout, /verified 3 frames at 960x600/);
+      const zeroSource = files[0].content.replaceAll(
+        /previous \? "[^"]+" : "[^"]+"/g,
+        'previous ? "00 00 00 00 00 00 00" : "00 00 00 00 00 00 00"',
+      );
+      assert.notEqual(zeroSource, files[0].content);
+      const zeroDir = path.join(workspace, "ui-zero-week");
+      await fs.mkdir(path.join(zeroDir, "src"), { recursive: true });
+      await fs.writeFile(path.join(zeroDir, "src/main.nife"), zeroSource);
+      const zeroOutput = path.join(workspace, "bin-ui-zero");
+      const zeroCompiled = await run(NIFEC, [
+        "--target", "linux-x64", "-o", zeroOutput, "--lib-dir", path.join(workspace, "lib"), "ui-zero-week/src/main.nife",
+      ]);
+      assert.equal(zeroCompiled.code, 0, `zero-week UI compile failed:\n${zeroCompiled.stderr}`);
+      const zeroRan = await run(zeroOutput, ["--test"]);
+      assert.equal(zeroRan.code, 0, `zero-week UI failed: ${zeroRan.stderr}`);
+      assert.match(zeroRan.stdout, /verified 3 frames at 960x600/);
     }
   }
 });

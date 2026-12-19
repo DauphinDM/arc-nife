@@ -749,9 +749,20 @@ const NifeDebugger = (() => {
 
   function createController(api, options = {}) {
     const opts = options || {};
-    const defaultStopOnEntry = opts.defaultStopOnEntry ?? opts.stopOnEntry ?? false;
+    const stopOnEntrySetting = opts.defaultStopOnEntry ?? opts.stopOnEntry ?? false;
     const doc = typeof document !== "undefined" ? document : null;
     const outputChannel = opts.output || null;
+
+    function shouldStopOnEntry() {
+      if (typeof stopOnEntrySetting === "function") {
+        try {
+          return Boolean(stopOnEntrySetting());
+        } catch {
+          return false;
+        }
+      }
+      return Boolean(stopOnEntrySetting);
+    }
 
     let disposed = false;
     let session = null;
@@ -1258,23 +1269,13 @@ const NifeDebugger = (() => {
           : "";
         return `Error: ${error.message}${location}`;
       }
-      if (state.status === "paused") {
-        const frame = state.frames[state.selectedFrame] || state.frames[0] || null;
-        const location = frame
-          ? ` at ${frame.path || frame.openPath || "<unknown>"}:${frame.line}:${frame.col}`
-          : "";
-        return `Paused (${state.reason || "paused"})${location}`;
-      }
+      if (state.status === "paused") return state.reason && state.reason !== "pause" ? `Paused (${state.reason})` : "Paused";
       return state.status;
     }
 
     function statusClass(state) {
       if (!state) return "nife-debugger-status";
-      if (state.status === "error") return "nife-debugger-status nife-debugger-status--error";
-      if (state.status === "paused") return "nife-debugger-status nife-debugger-status--paused";
-      if (state.status === "exited") return "nife-debugger-status nife-debugger-status--exited";
-      if (state.status === "stopped") return "nife-debugger-status nife-debugger-status--stopped";
-      return "nife-debugger-status";
+      return `nife-debugger-status nife-debugger-status--${state.status}`;
     }
 
     function sessionStateSignature(state) {
@@ -1305,15 +1306,52 @@ const NifeDebugger = (() => {
       return "";
     }
 
+    function renderSource(documentRef, state, body) {
+      const frame = state.frames[state.selectedFrame];
+      if (!frame) {
+        const guidance = state.status === "running" ? "Pause to inspect the current line and variables."
+          : state.status === "error" ? "Check the console for details, then press F5 to try again."
+          : "Open a .nife file and press F5 to run. Use F11 to pause at entry.";
+        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", guidance));
+        return;
+      }
+      const program = session.program;
+      const fn = program.functionsByKey?.get(frame.name) || null;
+      const file = fn && program.files?.find((item) => Array.isArray(item.functions) && item.functions.includes(fn));
+      const activePath = program.activePath || lastActivePath;
+      const matchesActive = Boolean(fn && frame.openPath && activePath
+        && normalizePath(frame.openPath) === normalizePath(activePath)
+        && normalizePath(frame.path || frame.openPath) === normalizePath(activePath));
+      const text = file && fn.filePath === frame.path && fn.openPath === frame.openPath && typeof file.sourceText === "string"
+        ? file.sourceText
+        : matchesActive && typeof program.sourceText === "string" ? program.sourceText : null;
+      const lines = typeof text === "string" ? text.split(/\r?\n/) : [];
+      if (lines[frame.line - 1] === undefined) {
+        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "No source snapshot for this frame."));
+        return;
+      }
+      const start = Math.max(1, Math.min(frame.line - 3, lines.length - 6));
+      for (let line = start; line <= Math.min(lines.length, start + 6); line++) {
+        const row = makeEl(documentRef, "div", "nife-debugger-source-line");
+        if (line === frame.line) setAttr(row, "aria-current", "location");
+        appendAll(row, [
+          makeEl(documentRef, "span", "nife-debugger-line-number", line),
+          makeEl(documentRef, "span", null, lines[line - 1]),
+        ]);
+        body.appendChild(row);
+      }
+    }
+
     function renderCallStack(documentRef, state, body) {
       if (!state || !state.frames.length) {
-        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "Not paused"));
+        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "Pause to see the sequence of calls."));
         return;
       }
       for (const frame of state.frames) {
         const row = makeEl(documentRef, "button", "nife-debugger-row");
         row.type = "button";
         if (frame.index === state.selectedFrame) row.className += " nife-debugger-row--selected";
+        setAttr(row, "aria-pressed", frame.index === state.selectedFrame);
         setAttr(row, "data-role", "frame");
         const name = makeEl(documentRef, "span", "nife-debugger-frame-name", frame.name);
         const location = makeEl(
@@ -1340,11 +1378,11 @@ const NifeDebugger = (() => {
 
     function renderLocals(documentRef, state, body) {
       if (!state || !state.frames.length) {
-        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "Not paused"));
+        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "Local variables appear when execution pauses."));
         return;
       }
       if (!state.locals.length) {
-        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "No locals"));
+        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "No locals in this frame."));
         return;
       }
       const table = makeEl(documentRef, "table", "nife-debugger-locals");
@@ -1409,6 +1447,7 @@ const NifeDebugger = (() => {
         entry.inputs.watch = input.value;
       });
       const addButton = makeEl(documentRef, "button", "nife-debugger-button", "Add");
+      setAttr(addButton, "data-role", "add-watch");
       addButton.type = "submit";
       appendAll(form, [input, addButton]);
       addListener(form, "submit", (event) => {
@@ -1420,7 +1459,7 @@ const NifeDebugger = (() => {
       body.appendChild(form);
 
       if (!watches.length) {
-        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "No watches"));
+        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "Track an expression each time execution pauses."));
         return;
       }
       const paused = state && (state.status === "paused" || (state.status === "error" && state.frames.length));
@@ -1446,6 +1485,7 @@ const NifeDebugger = (() => {
         const remove = makeEl(documentRef, "button", "nife-debugger-icon-button", "×");
         remove.type = "button";
         remove.title = "Remove watch";
+        setAttr(remove, "aria-label", `Remove watch ${expression}`);
         setAttr(remove, "data-role", "remove-watch");
         addListener(remove, "click", () => {
           removeWatch(expression);
@@ -1457,7 +1497,7 @@ const NifeDebugger = (() => {
 
     function renderBreakpoints(documentRef, body) {
       if (!breakpoints.size) {
-        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "No breakpoints"));
+        body.appendChild(makeEl(documentRef, "div", "nife-debugger-placeholder", "Press F9 on a line in the editor to set a breakpoint."));
         return;
       }
       const paths = [...breakpoints.keys()].sort((left, right) => left.localeCompare(right));
@@ -1470,12 +1510,14 @@ const NifeDebugger = (() => {
           const checkbox = makeEl(documentRef, "input", "nife-debugger-checkbox");
           checkbox.type = "checkbox";
           checkbox.checked = true;
+          setAttr(checkbox, "data-role", "breakpoint");
           setAttr(checkbox, "aria-label", `Breakpoint ${path}:${line}`);
           addListener(checkbox, "change", () => {
             setBreakpoint(path, line, Boolean(checkbox.checked));
           });
           const open = makeEl(documentRef, "button", "nife-debugger-breakpoint-open");
           open.type = "button";
+          setAttr(open, "data-role", "open-breakpoint");
           open.textContent = `${path}:${line}`;
           open.title = `${path}:${line}`;
           addListener(open, "click", () => {
@@ -1489,6 +1531,7 @@ const NifeDebugger = (() => {
           const remove = makeEl(documentRef, "button", "nife-debugger-icon-button", "×");
           remove.type = "button";
           remove.title = "Remove breakpoint";
+          setAttr(remove, "aria-label", `Remove breakpoint ${path}:${line}`);
           setAttr(remove, "data-role", "remove-breakpoint");
           addListener(remove, "click", () => {
             removeBreakpoint(path, line);
@@ -1514,6 +1557,7 @@ const NifeDebugger = (() => {
         entry.inputs.console = input.value;
       });
       const button = makeEl(documentRef, "button", "nife-debugger-button", "Evaluate");
+      setAttr(button, "data-role", "evaluate");
       button.type = "submit";
       appendAll(form, [input, button]);
       addListener(form, "submit", (event) => {
@@ -1523,7 +1567,7 @@ const NifeDebugger = (() => {
         entry.inputs.console = "";
         input.value = "";
         appendConsoleLine(`> ${expression}`, "input");
-        renderRoots();
+        syncConsoleRoots();
         invokeQuietly(async () => {
           let result;
           try {
@@ -1534,7 +1578,7 @@ const NifeDebugger = (() => {
           if (disposed) return;
           if (result && result.ok) appendConsoleLine(result.text, "eval");
           else appendConsoleLine(result && result.error ? result.error : "Evaluation failed.", "error");
-          renderRoots();
+          syncConsoleRoots();
         });
       });
       body.appendChild(form);
@@ -1544,18 +1588,60 @@ const NifeDebugger = (() => {
       const section = makeEl(documentRef, "section", `nife-debugger-section${modifier ? ` ${modifier}` : ""}`);
       const header = makeEl(documentRef, "h3", "nife-debugger-section-title", title);
       const body = makeEl(documentRef, "div", "nife-debugger-section-body");
+      setAttr(body, "data-scroll-key", modifier ? modifier.slice(modifier.lastIndexOf("--") + 2) : title.toLowerCase());
       appendAll(section, [header, body]);
       return { section, body };
+    }
+
+    function collectScrollPositions(root) {
+      const positions = new Map();
+      const visit = (node) => {
+        if (!node) return;
+        const key = typeof node.getAttribute === "function" ? node.getAttribute("data-scroll-key") : null;
+        if (key) positions.set(key, { top: node.scrollTop || 0, left: node.scrollLeft || 0 });
+        for (const child of node.children || []) visit(child);
+      };
+      visit(root);
+      return positions;
+    }
+
+    function restoreScrollPositions(root, positions) {
+      if (!positions || !positions.size) return;
+      const visit = (node) => {
+        if (!node) return;
+        const key = typeof node.getAttribute === "function" ? node.getAttribute("data-scroll-key") : null;
+        const position = key ? positions.get(key) : null;
+        if (position) {
+          node.scrollTop = position.top;
+          node.scrollLeft = position.left;
+        }
+        for (const child of node.children || []) visit(child);
+      };
+      visit(root);
+    }
+
+    function actionIcon(documentRef, path) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = documentRef.createElementNS(ns, "svg");
+      setAttr(svg, "viewBox", "0 0 24 24");
+      setAttr(svg, "aria-hidden", true);
+      const shape = documentRef.createElementNS(ns, "path");
+      setAttr(shape, "d", path);
+      svg.appendChild(shape);
+      return svg;
     }
 
     function renderRoot(entry) {
       if (disposed) return;
       const documentRef = entry.document;
       const state = controller.getState();
-      const activeElement = documentRef && documentRef.activeElement ? documentRef.activeElement : null;
-      const focusRole = activeElement && typeof activeElement.getAttribute === "function"
-        ? activeElement.getAttribute("data-role")
-        : null;
+      const active = documentRef.activeElement;
+      const inside = Boolean(active && typeof entry.root.contains === "function" && entry.root.contains(active));
+      const focusRole = inside && active.getAttribute("data-role");
+      const selector = focusRole && `[data-role="${focusRole}"]`;
+      const focusIndex = selector && typeof entry.root.querySelectorAll === "function"
+        ? [...entry.root.querySelectorAll(selector)].indexOf(active)
+        : -1;
 
       const root = makeEl(documentRef, "div", "nife-debugger");
       setAttr(root, "data-role", "nife-debugger-root");
@@ -1564,47 +1650,68 @@ const NifeDebugger = (() => {
       const status = state ? state.status : "idle";
       const paused = status === "paused";
       const running = status === "running";
-      const actions = [
-        { action: "continue", label: "Continue", disabled: !paused, run: () => controller.continue(), primary: true },
-        { action: "pause", label: "Pause", disabled: !running, run: () => controller.pause() },
-        { action: "step-over", label: "Step Over", disabled: !paused, run: () => controller.stepOver() },
-        { action: "step-into", label: "Step Into", disabled: running, run: () => controller.stepInto() },
-        { action: "step-out", label: "Step Out", disabled: !paused, run: () => controller.stepOut() },
-        { action: "restart", label: "Restart", disabled: false, run: () => controller.restart() },
-        { action: "stop", label: "Stop", disabled: !(paused || running), run: () => controller.stop() },
+      const groups = [
+        [
+          { action: paused || running ? "continue" : "start", label: paused || running ? "Continue" : "Start Debugging",
+            disabled: running, run: () => controller.start(), primary: true, key: "F5", icon: "M6 4l13 8-13 8Z" },
+          { action: "pause", label: "Pause", disabled: !running, run: () => controller.pause(), icon: "M8 5v14M16 5v14" },
+        ],
+        [
+          { action: "step-over", label: "Step Over", disabled: !paused, run: () => controller.stepOver(), key: "F10", icon: "M3 12a9 9 0 0 1 17-3l1 3m0-6v6h-6M10 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0" },
+          { action: "step-into", label: "Step Into", disabled: running, run: () => controller.stepInto(), key: "F11", icon: "M12 3v10m-5-5 5 5 5-5M10 19a2 2 0 1 0 4 0a2 2 0 1 0-4 0" },
+          { action: "step-out", label: "Step Out", disabled: !paused, run: () => controller.stepOut(), key: "Shift+F11", icon: "M12 13V3M7 8l5-5 5 5M10 19a2 2 0 1 0 4 0a2 2 0 1 0-4 0" },
+        ],
+        [
+          { action: "restart", label: "Restart", disabled: false, run: () => controller.restart(), key: "Ctrl+Shift+F5", icon: "M3 4v6h6M3 10a9 9 0 1 1 1 7" },
+          { action: "stop", label: "Stop", disabled: !(paused || running), run: () => controller.stop(), key: "Shift+F5", icon: "M5 5h14v14H5Z" },
+        ],
       ];
-      for (const action of actions) {
-        const button = makeEl(
-          documentRef,
-          "button",
-          `nife-debugger-button${action.primary ? " nife-debugger-button--primary" : ""}`,
-          action.label,
-        );
-        button.type = "button";
-        button.disabled = action.disabled;
-        setAttr(button, "data-action", action.action);
-        addListener(button, "click", () => {
-          invokeQuietly(action.run);
-        });
-        toolbar.appendChild(button);
+      for (const actions of groups) {
+        const group = makeEl(documentRef, "div", "nife-debugger-group");
+        for (const action of actions) {
+          const button = makeEl(documentRef, "button", `nife-debugger-button${action.primary ? " nife-debugger-button--primary" : ""}`);
+          button.type = "button";
+          button.disabled = action.disabled;
+          button.title = action.key ? `${action.label} (${action.key})` : action.label;
+          if (action.key) setAttr(button, "data-key", action.key);
+          setAttr(button, "data-action", action.action);
+          setAttr(button, "data-role", action.primary ? "primary" : action.action);
+          appendAll(button, [actionIcon(documentRef, action.icon), makeEl(documentRef, "span", null, action.label)]);
+          addListener(button, "click", () => invokeQuietly(action.run));
+          group.appendChild(button);
+        }
+        toolbar.appendChild(group);
       }
       const statusEl = makeEl(documentRef, "div", statusClass(state), describeStatus(state));
       setAttr(statusEl, "data-role", "status");
-      toolbar.appendChild(statusEl);
-      root.appendChild(toolbar);
+      setAttr(statusEl, "role", "status");
+      const summary = makeEl(documentRef, "div", "nife-debugger-summary");
+      summary.appendChild(statusEl);
+      const frame = state.frames[state.selectedFrame];
+      if (frame) {
+        const locationText = formatFrame(frame);
+        const location = makeEl(documentRef, "span", "nife-debugger-location", locationText);
+        location.title = locationText;
+        summary.appendChild(location);
+      }
+      appendAll(root, [toolbar, summary]);
 
       const sections = makeEl(documentRef, "div", "nife-debugger-sections");
-      const callStack = renderSection(documentRef, "Call Stack");
+      setAttr(sections, "data-scroll-key", "sections");
+      const source = renderSection(documentRef, "Source", "nife-debugger-section--source");
+      renderSource(documentRef, state, source.body);
+      const callStack = renderSection(documentRef, "Call Stack", "nife-debugger-section--stack");
       renderCallStack(documentRef, state, callStack.body);
-      const locals = renderSection(documentRef, "Locals");
+      const locals = renderSection(documentRef, "Locals", "nife-debugger-section--locals");
       renderLocals(documentRef, state, locals.body);
-      const watch = renderSection(documentRef, "Watch");
+      const watch = renderSection(documentRef, "Watch", "nife-debugger-section--watch");
       renderWatches(documentRef, state, watch.body, entry);
-      const breakpointSection = renderSection(documentRef, "Breakpoints");
+      const breakpointSection = renderSection(documentRef, "Breakpoints", "nife-debugger-section--breakpoints");
       renderBreakpoints(documentRef, breakpointSection.body);
       const consoleSection = renderSection(documentRef, "Console", "nife-debugger-section--console");
       renderConsole(documentRef, consoleSection.body, entry);
       appendAll(sections, [
+        source.section,
         callStack.section,
         locals.section,
         watch.section,
@@ -1613,14 +1720,18 @@ const NifeDebugger = (() => {
       ]);
       root.appendChild(sections);
 
+      const scrollPositions = collectScrollPositions(entry.currentRoot);
       replaceChildrenOf(entry.root, [root]);
       entry.currentRoot = root;
-      if (focusRole && typeof root.querySelector === "function") {
-        try {
-          const next = root.querySelector(`[data-role="${focusRole}"]`);
-          if (next && typeof next.focus === "function") next.focus();
-        } catch {
-          // Focus restoration is best-effort.
+      restoreScrollPositions(root, scrollPositions);
+      const output = consoleSection.body.firstChild;
+      if (output) output.scrollTop = output.scrollHeight;
+      if (focusIndex >= 0 && typeof root.querySelectorAll === "function") {
+        const matches = root.querySelectorAll(selector);
+        const next = matches[Math.min(focusIndex, matches.length - 1)];
+        next?.focus({ preventScroll: true });
+        if (next && active.selectionStart != null) {
+          next.setSelectionRange(active.selectionStart, active.selectionEnd, active.selectionDirection);
         }
       }
     }
@@ -1811,7 +1922,7 @@ const NifeDebugger = (() => {
       const generation = ++startGeneration;
       const pauseAtEntry = startOptions && startOptions.pauseAtEntry !== undefined
         ? Boolean(startOptions.pauseAtEntry)
-        : Boolean(defaultStopOnEntry);
+        : shouldStopOnEntry();
 
       if (session) {
         const existingState = session.getState();
@@ -1952,7 +2063,7 @@ const NifeDebugger = (() => {
       watchGeneration += 1;
       const pauseAtEntry = restartOptions && restartOptions.pauseAtEntry !== undefined
         ? Boolean(restartOptions.pauseAtEntry)
-        : false;
+        : shouldStopOnEntry();
       return start({ pauseAtEntry });
     }
 
@@ -2117,7 +2228,7 @@ const NifeDebugger = (() => {
             const entry = {
               container,
               document: ownerDocument,
-              root: ownerDocument.createElement("div"),
+              root: makeEl(ownerDocument, "div", "nife-debugger-mount"),
               currentRoot: null,
               inputs: { watch: "", console: "" },
               cleanup: null,
@@ -2149,63 +2260,142 @@ const NifeDebugger = (() => {
     }
 
     let css = `
-.nife-debugger {
+.nife-debugger-mount {
+  container: nife-debugger / inline-size;
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.nife-debugger {
+  box-sizing: border-box;
+  border: 1px solid var(--app-border);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
   height: 100%;
   min-height: 0;
   color: var(--app-text);
   background: var(--app-surface);
   font-family: var(--font-ui);
   font-size: var(--font-md);
+  line-height: var(--leading-normal);
 }
 .nife-debugger * { box-sizing: border-box; }
+.nife-debugger :is(button,input):focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
+}
 .nife-debugger-toolbar {
   flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  min-height: 48px;
   border-bottom: 1px solid var(--app-border);
   background: var(--app-surface);
 }
+.nife-debugger-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.nife-debugger-group + .nife-debugger-group {
+  border-left: 1px solid var(--app-border);
+  padding-left: var(--space-sm);
+}
+.nife-debugger-group svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nife-debugger [data-action="stop"]:enabled svg { color: var(--app-error); }
+.nife-debugger [data-action="restart"] svg { color: var(--app-success); }
 .nife-debugger-button {
-  height: 26px;
-  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  height: 28px;
+  padding: 0 var(--space-sm);
   border: 1px solid var(--app-border);
   border-radius: var(--radius-sm);
   background: var(--app-raised);
   color: var(--app-text);
   font-family: var(--font-ui);
-  font-size: var(--font-sm);
+  font-size: var(--font-md);
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 .nife-debugger-button:hover:not(:disabled) { background: var(--app-hover); }
-.nife-debugger-button:disabled { opacity: 0.45; cursor: default; }
+.nife-debugger-group .nife-debugger-button:not(.nife-debugger-button--primary):not(:hover),
+.nife-debugger-group .nife-debugger-button:disabled { background: transparent; border-color: transparent; }
+.nife-debugger-button:disabled { color: var(--app-muted); cursor: default; }
+@container nife-debugger (min-width: 1060px) {
+  .nife-debugger-button[data-key]::after {
+    content: attr(data-key);
+    font: var(--font-sm) var(--font-code);
+    opacity: 0.8;
+  }
+}
 .nife-debugger-button--primary {
   border-color: var(--app-accent);
   background: var(--app-accent);
   color: var(--app-accent-text);
 }
 .nife-debugger-button--primary:hover:not(:disabled) { background: var(--app-accent-strong); }
-.nife-debugger-status {
-  margin-left: auto;
-  color: var(--app-muted);
-  font-size: var(--font-sm);
-  text-align: right;
+.nife-debugger-summary {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-lg);
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-canvas);
+  min-width: 0;
   overflow-wrap: anywhere;
 }
+.nife-debugger-status { color: var(--app-secondary); font-weight: 500; min-width: 0; }
+.nife-debugger-status::before {
+  content: "";
+  display: inline-block;
+  width: var(--space-sm);
+  height: var(--space-sm);
+  margin-right: var(--space-sm);
+  border-radius: var(--radius-circle, 50%);
+  background: currentColor;
+}
+.nife-debugger-location {
+  flex: 1 1 16em;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-secondary);
+  font-family: var(--font-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nife-debugger-status--running { color: var(--app-success); }
 .nife-debugger-status--error { color: var(--app-error); }
 .nife-debugger-status--paused { color: var(--app-warning); }
 .nife-debugger-status--exited { color: var(--app-success); }
 .nife-debugger-status--stopped { color: var(--app-muted); }
 .nife-debugger-sections {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 1 0;
+  min-height: 180px;
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.3fr);
-  grid-template-rows: minmax(110px, 1fr) minmax(120px, 1fr) minmax(140px, 1.2fr);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(220px, 1fr) minmax(180px, 1fr);
+  grid-template-areas: "source locals stack" "console watch breakpoints";
   gap: 1px;
   background: var(--app-border);
   overflow: auto;
@@ -2215,34 +2405,84 @@ const NifeDebugger = (() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--app-surface);
+  background: var(--app-canvas);
   overflow: hidden;
 }
-.nife-debugger-section--console { grid-column: 1 / -1; }
+.nife-debugger-section--source { grid-area: source; }
+.nife-debugger-section--stack { grid-area: stack; }
+.nife-debugger-section--locals { grid-area: locals; }
+.nife-debugger-section--breakpoints { grid-area: breakpoints; }
+.nife-debugger-section--watch { grid-area: watch; }
+.nife-debugger-section--console { grid-area: console; }
+@container nife-debugger (max-width: 979px) {
+  .nife-debugger-sections {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.9fr) minmax(0, 1fr);
+    grid-template-areas: "source stack" "locals watch" "console breakpoints";
+  }
+}
+@container nife-debugger (max-width: 759px) {
+  .nife-debugger-toolbar { padding: var(--space-sm); gap: var(--space-xs); }
+  .nife-debugger-group { flex-wrap: wrap; }
+  .nife-debugger-group + .nife-debugger-group { padding-left: 0; border-left: 0; }
+  .nife-debugger-group .nife-debugger-button { padding: 0 var(--space-xs); }
+}
+@container nife-debugger (max-width: 569px) {
+  .nife-debugger-sections {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(220px, 1fr) minmax(180px, 1fr) repeat(4, minmax(145px, 1fr));
+    grid-template-areas: "source" "console" "stack" "locals" "watch" "breakpoints";
+  }
+}
+.nife-debugger-section--source .nife-debugger-section-body {
+  padding: var(--space-sm) 0;
+}
+.nife-debugger-section--source .nife-debugger-placeholder { padding-inline: var(--space-lg); }
+.nife-debugger-source-line {
+  display: flex;
+  gap: var(--space-lg);
+  padding-right: var(--space-sm);
+  font-family: var(--font-code);
+  font-size: var(--font-md);
+  line-height: var(--leading-normal);
+  white-space: pre;
+  tab-size: 4;
+  min-width: 100%;
+  width: max-content;
+}
+.nife-debugger-line-number {
+  min-width: 5ch;
+  color: var(--app-secondary);
+  text-align: right;
+  user-select: none;
+}
+.nife-debugger-source-line[aria-current] {
+  background: var(--app-selected);
+  background: color-mix(in srgb, var(--app-warning) 14%, var(--app-canvas));
+  box-shadow: inset 3px 0 var(--app-warning);
+}
+.nife-debugger-source-line[aria-current] .nife-debugger-line-number { color: var(--app-warning); }
 .nife-debugger-section-title {
   margin: 0;
-  padding: 6px 10px;
+  padding: var(--space-sm) var(--space-lg);
   border-bottom: 1px solid var(--app-border);
-  background: var(--app-raised);
-  color: var(--app-secondary);
+  background: var(--app-surface);
+  color: var(--app-text);
   font-family: var(--font-ui);
-  font-size: var(--font-xs);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: var(--font-lg);
+  font-weight: 500;
 }
 .nife-debugger-section-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 6px 8px;
+  padding: var(--space-sm);
   color: var(--app-text);
-  font-size: var(--font-sm);
+  font-size: var(--font-md);
 }
 .nife-debugger-placeholder {
-  padding: 4px 2px;
-  color: var(--app-muted);
-  font-style: italic;
+  padding: var(--space-xs);
+  color: var(--app-secondary);
 }
 .nife-debugger-row {
   width: 100%;
@@ -2250,63 +2490,65 @@ const NifeDebugger = (() => {
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
-  padding: 4px 6px;
+  padding: var(--space-xs) var(--space-sm);
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--app-text);
   font-family: var(--font-ui);
-  font-size: var(--font-sm);
+  font-size: var(--font-md);
+  overflow-wrap: anywhere;
   text-align: left;
   cursor: pointer;
 }
 .nife-debugger-row:hover { background: var(--app-hover); }
-.nife-debugger-row--selected { background: var(--app-selected); }
-.nife-debugger-frame-name { color: var(--app-text); }
+.nife-debugger-row--selected { background: var(--app-selected); box-shadow: inset 2px 0 var(--app-accent); }
+.nife-debugger-frame-name { color: var(--app-text); font-weight: 500; }
 .nife-debugger-frame-location {
-  color: var(--app-muted);
+  color: var(--app-secondary);
   font-family: var(--font-code);
-  font-size: var(--font-xs);
+  font-size: var(--font-md);
   overflow-wrap: anywhere;
 }
 .nife-debugger-locals {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-code);
-  font-size: var(--font-sm);
+  font-size: var(--font-md);
 }
 .nife-debugger-locals th {
-  padding: 3px 5px;
+  padding: var(--space-xs);
   border-bottom: 1px solid var(--app-border);
-  color: var(--app-muted);
+  color: var(--app-secondary);
   font-family: var(--font-ui);
-  font-size: var(--font-xs);
-  font-weight: 600;
+  font-size: var(--font-md);
+  font-weight: 500;
   text-align: left;
 }
 .nife-debugger-locals td {
-  padding: 3px 5px;
+  padding: var(--space-xs);
   vertical-align: top;
   overflow-wrap: anywhere;
 }
 .nife-debugger-local-name { color: var(--app-accent); }
-.nife-debugger-local-type { color: var(--app-muted); }
+.nife-debugger-local-type { color: var(--app-secondary); }
+.nife-debugger-local-value, .nife-debugger-watch-value { white-space: pre-wrap; }
 .nife-debugger-form {
   display: flex;
-  gap: 4px;
-  margin: 4px 0;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
 }
 .nife-debugger-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 26px;
-  padding: 0 7px;
+  height: 28px;
+  padding: 0 var(--space-sm);
   border: 1px solid var(--app-border);
   border-radius: var(--radius-sm);
   background: var(--app-input);
   color: var(--app-text);
   font-family: var(--font-code);
-  font-size: var(--font-sm);
+  font-size: var(--font-md);
 }
 .nife-debugger-input:focus {
   outline: 1px solid var(--app-focus-ring);
@@ -2314,32 +2556,35 @@ const NifeDebugger = (() => {
 }
 .nife-debugger-watch-row,
 .nife-debugger-breakpoint-row {
-  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 4px;
+  gap: var(--space-sm);
+  padding: var(--space-xs);
   border-radius: var(--radius-xs);
 }
+.nife-debugger-watch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) auto;
+}
+.nife-debugger-breakpoint-row { display: flex; }
 .nife-debugger-watch-row:hover,
 .nife-debugger-breakpoint-row:hover { background: var(--app-hover); }
 .nife-debugger-watch-expression {
   min-width: 0;
-  flex: 0 1 auto;
   color: var(--app-text);
   font-family: var(--font-code);
   overflow-wrap: anywhere;
 }
 .nife-debugger-watch-value {
   min-width: 0;
-  flex: 1 1 auto;
   color: var(--app-accent);
   font-family: var(--font-code);
   overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .nife-debugger-placeholder-inline {
   color: var(--app-muted);
   font-family: var(--font-ui);
-  font-style: italic;
 }
 .nife-debugger-error { color: var(--app-error); }
 .nife-debugger-icon-button {
@@ -2369,12 +2614,12 @@ const NifeDebugger = (() => {
 .nife-debugger-breakpoint-open {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 2px 4px;
+  padding: var(--space-xs);
   border: 0;
   background: transparent;
   color: var(--app-text);
   font-family: var(--font-code);
-  font-size: var(--font-sm);
+  font-size: var(--font-md);
   text-align: left;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -2382,23 +2627,27 @@ const NifeDebugger = (() => {
 .nife-debugger-breakpoint-open:hover { color: var(--app-accent); }
 .nife-debugger-console-output {
   flex: 1 1 auto;
-  min-height: 80px;
-  max-height: 220px;
+  min-height: 0;
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-sm) var(--space-lg);
   overflow: auto;
   border-bottom: 1px solid var(--app-border);
   background: var(--app-canvas);
   color: var(--app-text);
   font-family: var(--font-code);
-  font-size: var(--font-sm);
+  font-size: var(--font-md);
   line-height: var(--leading-normal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.nife-debugger-console-output:empty::before {
+  content: "Program output and expression results appear here.";
+  color: var(--app-secondary);
+  font-family: var(--font-ui);
+}
 .nife-debugger-section--console .nife-debugger-form {
   margin: 0;
-  padding: 6px 8px;
+  padding: var(--space-sm);
 }
 .nife-debugger-section--console .nife-debugger-section-body {
   display: flex;

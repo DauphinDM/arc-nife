@@ -225,6 +225,9 @@ test("loadDebugProgram merges active source, workspace modules, and libraries", 
     libraryDirs: ["/workspace/lib"],
   });
   assert.equal(loaded.program.main.name, "Main");
+  for (const file of loaded.program.files) {
+    assert.equal(file.sourceText, files[file.functions[0].openPath]);
+  }
   assert.ok(loaded.program.functionsByKey.has("Helper.Twice"));
   assert.ok(loaded.program.functionsByKey.has("Math.Abs"));
   assert.equal(loaded.program.functionsByKey.get("Math.Abs").openPath, "lib/Math.nife");
@@ -255,6 +258,7 @@ test("loadDebugProgram reads an external library through host process helper", a
   assert.ok(fn);
   assert.equal(fn.openPath, null);
   assert.equal(fn.filePath, "lib/RemoteLib.nife");
+  assert.match(loaded.program.files.find((file) => file.functions.includes(fn)).sourceText, /RemoteLib;.*Console/s);
 });
 
 test("loadDebugProgram reports missing library or Main clearly", async () => {

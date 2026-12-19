@@ -8,99 +8,105 @@
 
 # Arc Nife
 
-Nife language support for [Arc](https://github.com/TibeDev/arc-editor): syntax highlighting, IntelliSense, compiler diagnostics, project presets, build/run, and a source-level debugger.
+Write, build, run, and debug [Nife](https://github.com/DauphinDM/nife) programs in [Arc](https://github.com/TibeDev/arc-editor). The plugin adds syntax highlighting, completion, hover docs, signature help, go-to-definition, workspace symbols, and compiler diagnostics for `.nife` files.
 
-## Features
+## Quick start
 
-- `.nife` syntax highlighting, bracket matching, comments, auto-closing pairs.
-- Completion with keywords, snippets, builtins, locals, and workspace functions (including namespace members after `.`).
-- Hover documentation, go-to-definition, signature help, document/workspace symbols, and code folding.
-- **Nife: New Project…** opens the **New Nife Project** screen in the toolbar/command palette. Pick a preset, name the project, preview the code, and create it inside the current workspace.
-- **Nife: Build** (`Ctrl+Shift+B`) compiles the active file with `nifec` to `build/nife/<stem>`.
-- **Nife: Run** (`Ctrl+F5`) runs the compiled program and streams stdout/stderr to the **Nife** output channel. **Run Active File with Arguments…** prompts for command-line arguments.
-- **Nife: Run in Terminal** runs the compiled program in a new Arc terminal for interactive programs.
-- Compiler errors are parsed into editor diagnostics and shown on save/build.
-- **Nife: Start Debugging** (`F5`) opens the Nife Debugger panel with breakpoints, stepping, call stack, locals, watches, and a debug console.
-- Settings under **Settings → Plugins → Nife**: compiler path, library path, target, output directory, program arguments, diagnose on save, stop on entry.
+1. [Download the plugin ZIP](https://github.com/DauphinDM/arc-nife/archive/refs/heads/main.zip). In the **Plugins** panel header, select the upload icon (**Import plugin ZIP**), choose the archive, and confirm. The plugin is prebuilt. No extraction or build is needed.
+2. Install the [Nife compiler and libraries](https://github.com/DauphinDM/nife#readme) separately. Open a workspace folder in Arc. If `nifec` isn't in the workspace or on `PATH`, set `compilerPath` under **Settings → Plugins → Nife**.
+3. Open a `.nife` file with a `Main` function, or run **Nife: New Project…** from the command palette and create a **Console App**.
+4. Press `Ctrl+Shift+B` to build or `Ctrl+F5` to build and run. Look for stdout and stderr in the **Nife** output channel. For keyboard input, choose **Nife: Run in Terminal**.
 
-## Screenshots
+## Create a project
 
-| New Nife Project | Nife Debugger |
-| --- | --- |
-| ![New Nife Project screen](assets/new-project.png) | ![Nife Debugger paused at a breakpoint](assets/debugger.png) |
+Run **Nife: New Project…** from the command palette, or select the **New Nife project** toolbar icon. Pick a preset, enter a project name, and select a file to preview it as you type. Check the destination before creating the project.
 
-![Nife UI/UX preset app running](assets/ui-app.png)
+![New Nife Project with the preset picker, project name, destination, and live file preview](assets/new-project.png)
 
-## Install
+Arc creates a new folder in the workspace with `src/main.nife` and `README.md`, then opens the main file. It won't overwrite an existing project.
 
-Arc accepts a plugin folder containing `plugin.json`, `main.js`, and its icon.
-
-1. Clone or download this repository:
-   ```sh
-   git clone https://github.com/DauphinDM/arc-nife.git
-   cd arc-nife
-   ```
-2. Build the bundled plugin: `node scripts/build.mjs` (or `npm run build`).
-3. In Arc open **Plugins → Install from folder** and choose `plugin/`.
-4. Open a workspace containing `.nife` files (for example the Nife repository) and open a `.nife` file.
-
-The Nife plugin reads `build/nifec` or `nifec` from the workspace or `PATH`. In the Nife repository, build the compiler first (`cmake --build build -j`). For a standalone project, install/configure the compiler and libraries, or keep `lib/` in the workspace.
-
-## New Project presets
-
-Open **New Nife** on the toolbar or run **Nife: New Project…** from the command palette. The screen creates a folder in the current workspace (never overwriting existing files) with `src/main.nife` and `README.md`, then opens the main file and offers Build / Run / Debug actions (the UI/UX App omits Debug because its native SDL2 calls are not supported by the interpreter debugger).
-
-| Preset | What you get | Requirements |
+| Preset | Starting point | Requirements |
 | --- | --- | --- |
-| Console App | Arguments, usage text, and a small CLI greeting | Standard library only |
-| UI/UX App | Interactive software-rendered desktop dashboard with keyboard navigation and `--test` headless verification; use Run (`Ctrl+F5`) | SDL2 at runtime |
-| Canvas App | Procedural noise artwork rendered to a BMP file | Standard library only |
-| Data Tool | JSON validation and top-level key lookup CLI | Standard library + `Json` |
-| Blank App | Minimal `Main` starter | Standard library only |
+| Console App | Command-line greeting with arguments and usage text | Standard library |
+| UI/UX App | Pulse, a keyboard-controlled developer activity dashboard | SDL2 at runtime |
+| Canvas App | Procedural noise artwork saved as a BMP | Standard library |
+| Data Tool | JSON validation and top-level key lookup | Standard library and `Json` |
+| Blank App | Minimal `Main` function | Standard library |
+
+### Try the UI/UX App
+
+Press `Ctrl+F5` to run Pulse, a sample developer activity dashboard. Use `↑` and `↓` or `1`–`5` to choose a metric. Press `Enter` or `Space` to switch between this week and last week and `Esc` to quit.
+
+![Pulse developer activity dashboard with labeled navigation, weekly metrics, and a daily bar chart](assets/ui-app.png)
+
+For a headless check, choose **Nife: Run Active File with Arguments…** and enter `--test`. The preset omits the **Debug** action because the interpreter can't execute native SDL2 calls.
+
+## Debug a program
+
+Place the cursor on an executable line and press `F9` to set a breakpoint. Press `F5` to start, or `F11` to pause at entry. Arc saves breakpoints per workspace.
+
+![Nife Debugger paused with source context, call stack, locals, watches, and console](assets/debugger.png)
+
+While paused, select a stack frame to inspect its locals and see the matching source when available. Add a watch or enter a read-only expression such as `i + 1` in the console. Use the toolbar to step through calls, continue, restart, or stop.
+
+**Debugger limits:** Nife binaries lack DWARF line tables, so the debugger interprets source rather than stepping through the compiled binary. It supports the core language and pure-Nife libraries.
+
+- Use **Run** for native `extern` calls, including `Window`, `OpenGL`, `Vulkan`, and code backed by SDL, GLX, or ioctl.
+- `Console.Read` isn't interactive in the debugger. Use **Run in Terminal** for input.
+- `File.Read` and `File.Write` accept only workspace-relative paths in the debugger.
 
 ## Commands and shortcuts
 
-| Command | Shortcut | Action |
-| --- | --- | --- |
-| Nife: New Project… | | Open the preset picker to create a project |
-| Nife: Build Active File | `Ctrl+Shift+B` | Compile active `.nife` file |
-| Nife: Run Active File | `Ctrl+F5` | Compile and run, capturing output |
-| Nife: Run Active File with Arguments… | | Prompt for arguments, compile, and run |
-| Nife: Run in Terminal | | Compile and launch in an Arc terminal |
-| Nife: Start Debugging / Continue | `F5` | Start interpreter debug session, or continue |
-| Nife: Step Over | `F10` | Step over the next call |
-| Nife: Step Into | `F11` | Start debugging at entry or step into the next call |
-| Nife: Step Out | `Shift+F11` | Run until the current function returns |
-| Nife: Pause | | Pause a running debug session |
-| Nife: Stop Debugging | `Shift+F5` | Stop the debug session |
-| Nife: Restart Debugging | `Ctrl+Shift+F5` | Restart the debug session |
-| Nife: Toggle Breakpoint | `F9` | Toggle a breakpoint on the cursor line |
-| Nife: Open Debugger | | Open the Nife Debugger panel |
-| Nife: Select Target | | Choose `auto`, `linux-x64`, or `windows-x64` |
+Search for `Nife:` in the command palette. Commands without a default shortcut are marked with a dash.
 
-Breakpoints are toggled with `F9` or from the Debugger panel; they are stored per workspace.
+| Command | Shortcut |
+| --- | --- |
+| Nife: New Project… | — |
+| Nife: Build Active File | `Ctrl+Shift+B` |
+| Nife: Run Active File | `Ctrl+F5` |
+| Nife: Run Active File with Arguments… | — |
+| Nife: Run in Terminal | — |
+| Nife: Stop Running Program | — |
+| Nife: Select Target… | — |
+| Nife: Open Debugger | — |
+| Nife: Toggle Breakpoint | `F9` |
+| Nife: Start Debugging / Continue | `F5` |
+| Nife: Pause | — |
+| Nife: Step Over | `F10` |
+| Nife: Step Into | `F11` |
+| Nife: Step Out | `Shift+F11` |
+| Nife: Stop Debugging | `Shift+F5` |
+| Nife: Restart Debugging | `Ctrl+Shift+F5` |
 
-## Debugger
+## Compiler and settings
 
-Compiled Nife binaries have no DWARF line tables, so the debugger interprets Nife source directly. That gives real source-level breakpoints, stepping, call stacks, locals, watches, and expression evaluation for the core language and pure-Nife libraries.
+Open **Settings → Plugins → Nife**. Both `compilerPath` and `libraryPath` accept absolute or workspace-relative paths.
 
-Limits of the debugger:
+| Setting | Default behavior |
+| --- | --- |
+| `compilerPath` | Search the workspace for `nifec` in `build/`, `build/Release/`, `build/bin/`, then the workspace root. Search `PATH` last. On Windows, try all workspace locations for `nifec.exe` before `nifec`, then check `PATH` in the same name order. |
+| `libraryPath` | Builds use the workspace `lib/` if present, otherwise the compiler default. Set this to override both. |
+| `target` | `auto` selects `windows-x64` on Windows and `linux-x64` elsewhere. You can also select either target explicitly. |
+| `outputDirectory` | Write binaries to `build/nife/<stem>` (`.exe` for Windows). The directory must be workspace-relative. |
+| `programArgs` | No arguments on Run. |
+| `diagnoseOnSave` | Compile on save and update diagnostics. Enabled by default. |
+| `stopOnEntry` | Pause at `Main` when debugging. Disabled by default. |
 
-- Native `extern` calls (`Window`, `OpenGL`, `Vulkan`, SDL/GLX/ioctl-backed code, or your own `extern` declarations) cannot execute in the interpreter. Use **Run** for those programs.
-- `Console.Read` is not interactive in the debugger.
-- `File.Read`/`File.Write` are limited to workspace-relative paths.
-- If a library source is unavailable in the workspace `lib` directory, the plugin reads it from the configured `libraryPath` or the compiler's `share/nife/lib` directory.
+The debugger looks for modules in the workspace index first, then checks `libraryPath`, workspace `lib/`, and `share/nife/lib` locations near the compiler.
 
-The Debugger panel shows the call stack, current-frame locals, editable watch expressions, breakpoint list, and a console where you can type read-only Nife expressions (for example `i + 1` or `Buffer.Length(in data)`) while paused.
-
-## Development
+<details>
+<summary>Develop the plugin</summary>
 
 ```sh
-node scripts/build.mjs          # regenerate plugin/main.js from src/*.js
-node scripts/build.mjs --check  # verify plugin/main.js is current
-node --test tests/*.test.mjs    # run parser, interpreter, language, debugger, integration tests
+git clone https://github.com/DauphinDM/arc-nife.git
+cd arc-nife
+node scripts/build.mjs          # regenerate plugin/main.js (or use npm run build)
+node scripts/build.mjs --check  # check that the bundle matches the source
+node --test tests/*.test.mjs    # run the test suite
 ```
 
-Source files are concatenated by `scripts/build.mjs`; edit `src/*.js`, never `plugin/main.js` directly. Installable files live in `plugin/` (`plugin.json`, `main.js`, `icon.png`).
+Edit `src/*.js`, not the generated `plugin/main.js`. To import a local build, zip the contents of `plugin/` (`plugin.json`, `main.js`, and `icon.png`) and import that archive in Arc.
 
-Tests use the Nife checkout at `../nife` when available (`NIFE_REPO` overrides it) to run parser coverage, builtin parity against `build/nifec`, and build tests.
+Integration tests look for a Nife checkout at `../nife` or `NIFE_REPO`. For compiler tests, build `build/nifec` in that checkout with `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` followed by `cmake --build build -j`.
+
+</details>

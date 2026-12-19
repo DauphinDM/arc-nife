@@ -181,14 +181,14 @@ public i32 Main() {
       id: "ui",
       name: "UI/UX App",
       category: "Desktop",
-      tagline: "Interactive dashboard shell with a real desktop window.",
-      description: "A software-rendered desktop interface: sidebar navigation, stat cards, chart, progress bar, and an interactive action button. Uses SDL2 through the Window library and includes a headless --test smoke check.",
+      tagline: "Explore weekly developer activity in a desktop dashboard.",
+      description: "Pulse is a keyboard-driven dashboard with five sample metrics. Switch weeks to compare daily counts, totals and peaks. Nife draws the chart and pixel lettering without a font or GUI toolkit.",
       tone: "accent",
       icon: "layout",
       defaultName: "ui-dashboard",
       requires: "Needs SDL2 at runtime (libSDL2-2.0.so.0 on Linux, SDL2.dll on Windows).",
       modules: ["std", "Graphics", "Window"],
-      highlights: ["Interactive keyboard navigation", "No GUI toolkit required", "Headless --test verification"],
+      highlights: ["Five weekly activity metrics", "Keyboard selection and week toggle", "No GUI toolkit required", "Headless --test verification"],
       debuggable: false,
       files(vars) {
         return {
@@ -197,144 +197,199 @@ using std;
 using Graphics;
 using Window;
 
-private i32 Accent(i32 page) {
-    if (page == 1) { return 0x3B82F6; }
-    if (page == 2) { return 0x8B5CF6; }
-    if (page == 3) { return 0x34D399; }
-    if (page == 4) { return 0xF59E0B; }
-    return 0x22D3EE;
+private str Metric(i32 page) {
+    if (page == 0) { return "COMMITS"; }
+    if (page == 1) { return "REVIEWS"; }
+    if (page == 2) { return "MERGES"; }
+    if (page == 3) { return "BUILDS"; }
+    return "DEPLOYS";
 }
 
-private void Panel(ref buffer canvas, i32 x, i32 y, i32 w, i32 h, i32 fill, i32 border) {
-    Graphics.FillRect(ref canvas, x, y, w, h, border);
-    Graphics.FillRect(ref canvas, x + 1, y + 1, w - 2, h - 2, fill);
+private str Day(i32 day) {
+    if (day == 0) { return "MON"; }
+    if (day == 1) { return "TUE"; }
+    if (day == 2) { return "WED"; }
+    if (day == 3) { return "THU"; }
+    if (day == 4) { return "FRI"; }
+    if (day == 5) { return "SAT"; }
+    return "SUN";
 }
 
-private void DrawSidebar(ref buffer canvas, i32 page, i32 accent) {
-    Panel(ref canvas, 0, 48, 220, 552, 0x0F172A, 0x1E293B);
-    Graphics.FillRect(ref canvas, 20, 72, 34, 34, accent);
-    Graphics.FillRect(ref canvas, 26, 78, 22, 22, 0x0F172A);
-    Graphics.FillRect(ref canvas, 32, 84, 10, 10, accent);
-    Graphics.FillRect(ref canvas, 64, 78, 96, 9, 0xE2E8F0);
-    Graphics.FillRect(ref canvas, 64, 93, 58, 6, 0x64748B);
-    mut i32 item = 0;
-    while (item < 5) {
-        i32 y = 132 + item * 58;
-        bool active = item == page;
-        if (active) {
-            Panel(ref canvas, 14, y, 192, 46, 0x1E293B, 0x334155);
-            Graphics.FillRect(ref canvas, 14, y + 8, 4, 30, accent);
+private str DailyCounts(i32 page, bool previous) {
+    if (page == 0) { return previous ? "12 19 24 13 20 05 02" : "16 24 18 32 26 09 04"; }
+    if (page == 1) { return previous ? "05 07 04 08 12 03 01" : "08 04 12 16 11 03 02"; }
+    if (page == 2) { return previous ? "03 05 02 06 08 01 00" : "06 04 08 07 10 02 01"; }
+    if (page == 3) { return previous ? "23 34 31 26 27 09 04" : "28 40 33 46 37 10 06"; }
+    return previous ? "02 04 01 03 02 01 00" : "03 02 05 04 02 00 01";
+}
+
+private i32 Count(str counts, i32 day) {
+    i32 i = day * 3;
+    return (counts[i] - 48) * 10 + counts[i + 1] - 48;
+}
+
+private i64 Glyph(i32 code) {
+    if (code == 48) { return 0x0E11131519110E; }
+    if (code == 49) { return 0x040C040404040E; }
+    if (code == 50) { return 0x0E11010204081F; }
+    if (code == 51) { return 0x1E01010E01011E; }
+    if (code == 52) { return 0x02060A121F0202; }
+    if (code == 53) { return 0x1F10101E01011E; }
+    if (code == 54) { return 0x0E10101E11110E; }
+    if (code == 55) { return 0x1F010204080808; }
+    if (code == 56) { return 0x0E11110E11110E; }
+    if (code == 57) { return 0x0E11110F01010E; }
+    if (code == 65) { return 0x0E11111F111111; }
+    if (code == 66) { return 0x1E11111E11111E; }
+    if (code == 67) { return 0x0F10101010100F; }
+    if (code == 68) { return 0x1E11111111111E; }
+    if (code == 69) { return 0x1F10101E10101F; }
+    if (code == 70) { return 0x1F10101E101010; }
+    if (code == 71) { return 0x0F10101311110F; }
+    if (code == 72) { return 0x1111111F111111; }
+    if (code == 73) { return 0x0E04040404040E; }
+    if (code == 74) { return 0x0702020202120C; }
+    if (code == 75) { return 0x11121418141211; }
+    if (code == 76) { return 0x1010101010101F; }
+    if (code == 77) { return 0x111B1515111111; }
+    if (code == 78) { return 0x11191915131311; }
+    if (code == 79) { return 0x0E11111111110E; }
+    if (code == 80) { return 0x1E11111E101010; }
+    if (code == 81) { return 0x0E11111115120D; }
+    if (code == 82) { return 0x1E11111E141211; }
+    if (code == 83) { return 0x0F10100E01011E; }
+    if (code == 84) { return 0x1F040404040404; }
+    if (code == 85) { return 0x1111111111110E; }
+    if (code == 86) { return 0x11111111110A04; }
+    if (code == 87) { return 0x1111111515150A; }
+    if (code == 88) { return 0x11110A040A1111; }
+    if (code == 89) { return 0x11110A04040404; }
+    if (code == 90) { return 0x1F01020408101F; }
+    if (code == 47) { return 0x01010204081010; }
+    if (code == 45) { return 0x0000001F000000; }
+    return 0;
+}
+
+private void Letter(ref buffer canvas, i32 x, i32 y, i32 code, i32 size, i32 color) {
+    i64 bits = Glyph(code);
+    mut i32 row = 0;
+    while (row < 7) {
+        i32 line = (bits >> (((6 - row) * 8) as i64)) as i32;
+        mut i32 col = 0;
+        while (col < 5) {
+            if ((line & (16 >> col)) != 0) {
+                Graphics.FillRect(ref canvas, x + col * size, y + row * size, size, size, color);
+            }
+            col += 1;
         }
-        i32 icon = active ? accent : 0x475569;
-        Graphics.FillCircle(ref canvas, 42, y + 23, 8, icon);
-        Graphics.FillCircle(ref canvas, 42, y + 23, 4, active ? 0x0F172A : 0x1E293B);
-        Graphics.FillRect(ref canvas, 62, y + 16, active ? 98 : 78, 7, active ? 0xF1F5F9 : 0x64748B);
-        Graphics.FillRect(ref canvas, 62, y + 29, 54, 5, 0x475569);
-        item += 1;
+        row += 1;
     }
-    Graphics.FillCircle(ref canvas, 38, 552, 14, accent);
-    Graphics.FillRect(ref canvas, 62, 544, 84, 7, 0xCBD5E1);
-    Graphics.FillRect(ref canvas, 62, 558, 54, 5, 0x64748B);
 }
 
-private void DrawTopbar(ref buffer canvas, i32 accent, i32 frame) {
-    Panel(ref canvas, 0, 0, 960, 48, 0x111827, 0x1E293B);
-    Graphics.FillRect(ref canvas, 24, 18, 120, 10, 0xE2E8F0);
-    Graphics.FillRect(ref canvas, 170, 17, 46, 10, 0x475569);
-    Graphics.FillRect(ref canvas, 232, 17, 54, 10, 0x334155);
-    Panel(ref canvas, 640, 11, 232, 26, 0x0F172A, 0x1E293B);
-    Graphics.FillCircle(ref canvas, 656, 24, 5, 0x64748B);
-    Graphics.FillRect(ref canvas, 670, 21, 82, 6, 0x475569);
-    Graphics.FillCircle(ref canvas, 916, 24, 13, accent);
-    Graphics.FillCircle(ref canvas, 916, 24, 7, 0x0F172A);
-    i32 pulse = 2 + frame % 4;
-    Graphics.FillCircle(ref canvas, 898, 12, pulse, 0x34D399);
-}
-
-private void DrawStatCard(ref buffer canvas, i32 x, i32 y, i32 accent, i32 variant) {
-    Panel(ref canvas, x, y, 216, 124, 0x172033, 0x26344D);
-    Graphics.FillCircle(ref canvas, x + 28, y + 28, 10, accent);
-    Graphics.FillRect(ref canvas, x + 48, y + 20, 82, 8, 0xE2E8F0);
-    Graphics.FillRect(ref canvas, x + 48, y + 35, 54, 6, 0x64748B);
-    Graphics.FillRect(ref canvas, x + 20, y + 58, 70 + variant * 8, 18, 0xF8FAFC);
-    Graphics.FillRect(ref canvas, x + 20, y + 86, 48, 6, accent);
+private void Label(ref buffer canvas, i32 x, i32 y, str text, i32 size, i32 color) {
     mut i32 i = 0;
-    mut i32 prev = y + 108;
-    while (i < 7) {
-        i32 value = 8 + ((i * 13 + variant * 17) % 20);
-        i32 next = y + 108 - value;
-        i32 px = x + 112 + i * 14;
-        Graphics.Line(ref canvas, px, prev, px + 14, next, accent);
-        prev = next;
+    while (i < Str.Length(text)) {
+        Letter(ref canvas, x + i * 6 * size, y, text[i], size, color);
         i += 1;
     }
 }
 
-private void DrawChart(ref buffer canvas, i32 page, i32 frame) {
-    i32 accent = Accent(page);
-    Panel(ref canvas, 244, 232, 692, 204, 0x172033, 0x26344D);
-    Graphics.FillRect(ref canvas, 264, 252, 120, 10, 0xE2E8F0);
-    Graphics.FillRect(ref canvas, 264, 270, 78, 6, 0x64748B);
-    Panel(ref canvas, 820, 248, 96, 26, 0x0F172A, 0x26344D);
-    Graphics.FillRect(ref canvas, 834, 258, 68, 6, accent);
-    Graphics.FillRect(ref canvas, 264, 294, 652, 1, 0x26344D);
-    Graphics.FillRect(ref canvas, 264, 338, 652, 1, 0x1E293B);
-    Graphics.FillRect(ref canvas, 264, 382, 652, 1, 0x1E293B);
-    mut i32 bar = 0;
-    while (bar < 20) {
-        i32 wobble = (bar * 19 + page * 23 + (frame / 3) * (page + 1)) % 13;
-        i32 height = 28 + wobble * 4 + (bar % 3) * 8;
-        i32 x = 288 + bar * 30;
-        i32 y = 412 - height;
-        i32 color = (bar + page) % 5 == 0 ? accent : 0x2B3B57;
-        Graphics.FillRect(ref canvas, x, y, 16, height, color);
-        Graphics.FillRect(ref canvas, x, y, 16, 4, (bar + page) % 5 == 0 ? 0xF8FAFC : 0x475569);
-        bar += 1;
+private void Number(ref buffer canvas, i32 x, i32 y, i32 value, i32 size, i32 color) {
+    mut i32 divisor = 1;
+    while (value / divisor >= 10) { divisor *= 10; }
+    mut i32 pos = x;
+    while (divisor > 0) {
+        Letter(ref canvas, pos, y, 48 + value / divisor % 10, size, color);
+        pos += 6 * size;
+        divisor /= 10;
     }
 }
 
-private void DrawProgress(ref buffer canvas, i32 page, i32 frame, bool actionOn) {
-    i32 accent = Accent(page);
-    Panel(ref canvas, 244, 452, 332, 120, 0x172033, 0x26344D);
-    Graphics.FillRect(ref canvas, 264, 474, 110, 9, 0xE2E8F0);
-    Graphics.FillRect(ref canvas, 264, 490, 70, 6, 0x64748B);
-    Panel(ref canvas, 264, 520, 256, 12, 0x0F172A, 0x26344D);
-    mut i32 fill = 40 + page * 28 + (frame % 60) / 3;
-    if (fill > 244) { fill = 244; }
-    Graphics.FillRect(ref canvas, 266, 522, fill, 8, accent);
-    Graphics.FillCircle(ref canvas, 266 + fill, 526, 7, accent);
-    Graphics.FillRect(ref canvas, 504, 474, 48, 9, actionOn ? 0x34D399 : 0x64748B);
+private void DrawSidebar(ref buffer canvas, i32 page) {
+    Graphics.FillRect(ref canvas, 0, 0, 220, 536, 0x111F28);
+    Graphics.FillRect(ref canvas, 28, 44, 6, 14, 0x62E8C2);
+    Graphics.FillRect(ref canvas, 38, 30, 6, 28, 0x62E8C2);
+    Graphics.FillRect(ref canvas, 48, 37, 6, 21, 0x62E8C2);
+    Label(ref canvas, 70, 34, "PULSE", 3, 0xEFF8F8);
+    Label(ref canvas, 28, 109, "ACTIVITY", 2, 0x95AEBA);
+    mut i32 item = 0;
+    while (item < 5) {
+        i32 y = 162 + item * 56;
+        bool active = page == item;
+        if (active) { Graphics.FillRect(ref canvas, 16, y - 16, 188, 46, 0x62E8C2); }
+        Number(ref canvas, 32, y, item + 1, 2, active ? 0x124236 : 0x95AEBA);
+        Label(ref canvas, 66, y, Metric(item), 2, active ? 0x0A1920 : 0xD5E4E9);
+        item += 1;
+    }
+    Label(ref canvas, 28, 484, "SAMPLE DATA", 2, 0x95AEBA);
 }
 
-private void DrawAction(ref buffer canvas, i32 page, bool actionOn) {
-    i32 accent = Accent(page);
-    Panel(ref canvas, 596, 452, 340, 120, 0x172033, 0x26344D);
-    Graphics.FillRect(ref canvas, 616, 474, 126, 9, 0xE2E8F0);
-    Graphics.FillRect(ref canvas, 616, 490, 90, 6, 0x64748B);
-    Panel(ref canvas, 616, 518, 136, 34, actionOn ? accent : 0x1E293B, actionOn ? accent : 0x3B4A63);
-    Graphics.FillRect(ref canvas, 636, 531, 96, 8, actionOn ? 0x0B1020 : 0x94A3B8);
-    Panel(ref canvas, 844, 520, 66, 30, actionOn ? accent : 0x1E293B, 0x3B4A63);
-    i32 knobX = actionOn ? 888 : 856;
-    Graphics.FillCircle(ref canvas, knobX, 535, 10, actionOn ? 0xF8FAFC : 0x94A3B8);
+private void DrawChart(ref buffer canvas, str counts, i32 peakDay, i32 peak, i32 accent) {
+    Graphics.FillRect(ref canvas, 252, 222, 676, 286, 0x14252F);
+    Label(ref canvas, 276, 246, "DAILY COUNT", 2, 0xEFF8F8);
+    Graphics.FillRect(ref canvas, 844, 247, 12, 12, 0xFFC36A);
+    Label(ref canvas, 866, 246, "PEAK", 2, 0xFFC36A);
+    mut i32 grid = 0;
+    while (grid < 5) {
+        Graphics.FillRect(ref canvas, 276, 456 - grid * 40, 628, 1, 0x2A414D);
+        grid += 1;
+    }
+    mut i32 day = 0;
+    while (day < 7) {
+        i32 x = 320 + day * 90;
+        i32 value = Count(counts, day);
+        i32 height = peak > 0 ? value * 160 / peak : 0;
+        i32 color = day == peakDay ? 0xFFC36A : accent;
+        Graphics.FillRect(ref canvas, x - 24, 456 - height, 48, height, color);
+        Number(ref canvas, x - (value < 10 ? 5 : 11), 432 - height, value, 2, 0xEFF8F8);
+        Label(ref canvas, x - 17, 474, Day(day), 2, day == peakDay ? color : 0xAEC4CF);
+        day += 1;
+    }
 }
 
-private void DrawDashboard(ref buffer canvas, i32 page, i32 frame, bool actionOn) {
-    i32 accent = Accent(page);
-    Graphics.Clear(ref canvas, 0x0B1020);
-    DrawSidebar(ref canvas, page, accent);
-    DrawTopbar(ref canvas, accent, frame);
-    DrawStatCard(ref canvas, 244, 88, accent, 1);
-    DrawStatCard(ref canvas, 482, 88, 0x60A5FA, 2);
-    DrawStatCard(ref canvas, 720, 88, 0x34D399, 3);
-    DrawChart(ref canvas, page, frame);
-    DrawProgress(ref canvas, page, frame, actionOn);
-    DrawAction(ref canvas, page, actionOn);
+private void DrawDashboard(ref buffer canvas, i32 page, bool previous) {
+    str counts = DailyCounts(page, previous);
+    mut i32 total = 0;
+    mut i32 peak = 0;
+    mut i32 peakDay = 0;
+    mut i32 day = 0;
+    while (day < 7) {
+        i32 value = Count(counts, day);
+        total += value;
+        if (value > peak) {
+            peak = value;
+            peakDay = day;
+        }
+        day += 1;
+    }
+    i32 accent = previous ? 0x9AB9FF : 0x62E8C2;
+    Graphics.Clear(ref canvas, 0x0A151D);
+    DrawSidebar(ref canvas, page);
+    Label(ref canvas, 252, 30, Metric(page), 4, 0xEFF8F8);
+    Label(ref canvas, 822, 38, previous ? "LAST WEEK" : "THIS WEEK", 2, accent);
+    Graphics.FillRect(ref canvas, 252, 86, 676, 1, 0x2A414D);
+    Label(ref canvas, 252, 114, "WEEK TOTAL", 2, 0xAEC4CF);
+    Label(ref canvas, 486, 114, "DAILY HIGH", 2, 0xAEC4CF);
+    Label(ref canvas, 720, 114, "TOP DAY", 2, 0xAEC4CF);
+    Number(ref canvas, 252, 150, total, 6, accent);
+    Number(ref canvas, 486, 150, peak, 6, 0xEFF8F8);
+    Label(ref canvas, 720, 150, Day(peakDay), 6, 0xFFC36A);
+    DrawChart(ref canvas, counts, peakDay, peak, accent);
+    Graphics.FillRect(ref canvas, 0, 536, 960, 1, 0x2A414D);
+    Label(ref canvas, 28, 562, "UP/DOWN", 2, 0xEFF8F8);
+    Label(ref canvas, 124, 562, "SELECT", 2, 0xAEC4CF);
+    Label(ref canvas, 252, 562, "1-5", 2, 0xEFF8F8);
+    Label(ref canvas, 300, 562, "JUMP", 2, 0xAEC4CF);
+    Label(ref canvas, 418, 562, "ENTER/SPACE", 2, 0xEFF8F8);
+    Label(ref canvas, 562, 562, "SWITCH WEEK", 2, 0xAEC4CF);
+    Label(ref canvas, 834, 562, "ESC", 2, 0xEFF8F8);
+    Label(ref canvas, 882, 562, "QUIT", 2, 0xAEC4CF);
 }
 
 private unsafe bool RenderLoop(u64 renderer, u64 texture, ref buffer canvas, bool test) {
     mut buffer event = Buffer.New(56);
     mut i32 page = 0;
-    mut bool actionOn = false;
+    mut bool previous = false;
     mut i32 frame = 0;
     while (!test || frame < 3) {
         mut i32 key = Window.Poll(ref event);
@@ -342,18 +397,17 @@ private unsafe bool RenderLoop(u64 renderer, u64 texture, ref buffer canvas, boo
             if (key == -1 || key == 27) { return true; }
             if (key == 0x40000052) { page = (page + 4) % 5; }
             if (key == 0x40000051) { page = (page + 1) % 5; }
-            if (key == 13 || key == 32) { actionOn = !actionOn; }
+            if (key == 13 || key == 32) { previous = !previous; }
             if (key >= 49 && key <= 53) { page = key - 49; }
             key = Window.Poll(ref event);
         }
-        DrawDashboard(ref canvas, page, frame, actionOn);
+        DrawDashboard(ref canvas, page, previous);
         if (!Window.Present(renderer, texture, in canvas, test)) { return false; }
         if (test) {
             frame += 1;
             page = (page + 1) % 5;
-            actionOn = !actionOn;
+            previous = !previous;
         } else {
-            frame = (frame + 1) % 120;
             Window.Delay(16);
         }
     }
@@ -370,7 +424,7 @@ public i32 Main() {
     mut u64 window = 0;
     mut u64 renderer = 0;
     mut u64 texture = 0;
-    str title = "Nife UI/UX App  |  Up/Down: page  Enter: toggle  Esc: quit";
+    str title = "Pulse  |  Developer activity";
     if (!Window.Open(title, in canvas, test, ref window, ref renderer, ref texture)) {
         Console.Error("ui: SDL2 window initialization failed (install SDL2)\\n");
         return 1;
@@ -391,7 +445,7 @@ public i32 Main() {
           "README.md": commonReadme(
             this,
             vars,
-            "```sh\nnifec --target linux-x64 -o build/nife/main src/main.nife\n./build/nife/main --test\n./build/nife/main\n```\n\nControls: Up/Down selects a page, 1-5 jumps to a page, Enter/Space toggles the action button, Esc quits.",
+            "```sh\nnifec --target linux-x64 -o build/nife/main src/main.nife\n./build/nife/main --test\n./build/nife/main\n```\n\nUp/Down selects a metric, 1-5 jumps directly to it, Enter or Space switches between this week and last week, and Esc quits. The headless --test run verifies three frames at 960x600.\n\nEdit DailyCounts in src/main.nife to change the sample activity. Each week contains seven two-digit counts separated by spaces, Monday through Sunday.",
           ),
         };
       },
@@ -894,8 +948,8 @@ public i32 Main() {
       success = null;
       actionError = "";
       if (hadSuccess) renderRoots();
-      refreshValidation();
       scheduleFolderCheck();
+      refreshValidation();
     }
 
     async function create() {
@@ -919,7 +973,6 @@ public i32 Main() {
       success = null;
       actionError = "";
       refreshValidation();
-      renderRoots();
       let result;
       try {
         result = await createProject(api, request);
@@ -1038,11 +1091,57 @@ public i32 Main() {
       return span;
     }
 
+    function renderLine(documentRef, line, text, isSource) {
+      if (!isSource) {
+        line.textContent = text;
+        return;
+      }
+      const spans = [];
+      let offset = 0;
+      for (const { kind, start, end } of NifeCore.lex(text).tokens) {
+        if (kind === "ident" || kind === "eof" || !/^[a-z]/.test(kind)) continue;
+        const tone = kind === "string" ? "string" : kind === "int" || kind === "float" ? "number" : "keyword";
+        if (start > offset) spans.push(makeEl(documentRef, "span", null, text.slice(offset, start)));
+        spans.push(makeEl(documentRef, "span", `nife-projects-${tone}`, text.slice(start, end)));
+        offset = end;
+      }
+      if (offset < text.length) spans.push(makeEl(documentRef, "span", null, text.slice(offset)));
+      replaceChildrenOf(line, spans);
+    }
+
+    function updatePreview(entry, name) {
+      const { refs, document: documentRef, fileIndex } = entry;
+      if (refs.previewName === name && refs.fileIndex === fileIndex) return;
+      const { path, content } = renderPresetFiles(selectedId, name)[fileIndex];
+      const rawLines = content.split("\n");
+      if (rawLines.length > 1 && rawLines[rawLines.length - 1] === "") rawLines.pop();
+      const lines = rawLines.map((text, index) => index < rawLines.length - 1 ? `${text}\n` : text);
+      if (refs.fileIndex !== fileIndex || refs.lines.length !== lines.length) {
+        refs.lines = [];
+        refs.pre.scrollTop = refs.pre.scrollLeft = 0;
+        refs.tabs.forEach((tab, index) => {
+          setAttr(tab, "aria-selected", index === fileIndex);
+          tab.tabIndex = index === fileIndex ? 0 : -1;
+        });
+        setAttr(refs.pre, "aria-label", path);
+        setAttr(refs.pre, "aria-labelledby", `nife-project-tab-${fileIndex}`);
+        refs.previewLines.textContent = `${lines.length} lines`;
+        replaceChildrenOf(refs.previewCode, lines.map(() => makeEl(documentRef, "span", "nife-projects-line")));
+      }
+      lines.forEach((text, index) => {
+        if (refs.lines[index] === text) return;
+        renderLine(documentRef, refs.previewCode.children[index], text, path.endsWith(".nife"));
+      });
+      refs.lines = lines;
+      refs.previewName = name;
+      refs.fileIndex = fileIndex;
+    }
+
     function updateEntryValidation(entry) {
       if (!entry || !entry.refs) return;
       const { refs } = entry;
       const validation = validateProjectName(projectName);
-      const message = validationMessage();
+      const message = actionError || validationMessage();
       if (refs.validation) {
         refs.validation.textContent = message;
         refs.validation.classList.toggle("nife-projects-validation--visible", Boolean(message));
@@ -1054,26 +1153,17 @@ public i32 Main() {
           : folder || "Choose a workspace folder";
       }
       if (refs.createButton) {
-        const disabled = !canCreate();
-        refs.createButton.disabled = disabled;
+        refs.createButton.disabled = !creating && !success && !canCreate();
+        setAttr(refs.createButton, "aria-disabled", creating || refs.createButton.disabled);
         refs.createButton.textContent = creating ? "Creating…" : success ? "Create Another" : "Create Project";
       }
       if (refs.nameInput) {
-        refs.nameInput.disabled = creating;
+        refs.nameInput.readOnly = creating;
+        setAttr(refs.nameInput, "aria-invalid", !validation.ok || folderExists);
       }
-      if (refs.previewCode || refs.previewLines) {
-        const preset = currentPreset();
-        const previewName = validation.ok ? projectName : preset.defaultName;
-        let source = "";
-        try {
-          const files = renderPresetFiles(preset.id, previewName);
-          source = files.find((file) => file.path === "src/main.nife")?.content || "";
-        } catch {
-          source = "";
-        }
-        if (refs.previewCode) refs.previewCode.textContent = source;
-        if (refs.previewLines) refs.previewLines.textContent = `${source.split("\n").length} lines`;
-      }
+      refs.changeButton.disabled = creating;
+      for (const card of refs.cards) card.disabled = creating;
+      updatePreview(entry, validation.ok ? projectName : currentPreset().defaultName);
     }
 
     function refreshValidation() {
@@ -1086,18 +1176,16 @@ public i32 Main() {
       const selected = preset.id === selectedId;
       if (selected) button.className += " nife-projects-card--selected";
       setAttr(button, "data-preset", preset.id);
-      setAttr(button, "data-tone", preset.tone);
       setAttr(button, "aria-pressed", selected ? "true" : "false");
       const icon = iconElement(documentRef, preset.icon, "nife-projects-card-icon");
       const copy = makeEl(documentRef, "span", "nife-projects-card-copy");
       const title = makeEl(documentRef, "strong", "nife-projects-card-name", preset.name);
       const tagline = makeEl(documentRef, "span", "nife-projects-card-tagline", preset.tagline);
       appendAll(copy, [title, tagline]);
-      const badge = makeEl(documentRef, "span", "nife-projects-card-badge", preset.category);
       const check = makeEl(documentRef, "span", "nife-projects-card-check");
       check.innerHTML = ICONS.check;
       setAttr(check, "aria-hidden", "true");
-      appendAll(button, [icon, copy, badge, check]);
+      appendAll(button, [icon, copy, check]);
       addListener(button, "click", () => selectPreset(preset.id));
       return button;
     }
@@ -1105,53 +1193,42 @@ public i32 Main() {
     function renderDetail(documentRef, entry, preset) {
       const detail = makeEl(documentRef, "aside", "nife-projects-detail");
       setAttr(detail, "aria-label", "Preset details");
-      setAttr(detail, "data-tone", preset.tone);
-
-      const head = makeEl(documentRef, "div", "nife-projects-detail-head");
-      const icon = iconElement(documentRef, preset.icon, "nife-projects-detail-icon");
-      const heading = makeEl(documentRef, "div", "nife-projects-detail-heading");
-      const title = makeEl(documentRef, "h2", "nife-projects-detail-title", preset.name);
-      const category = makeEl(documentRef, "span", "nife-projects-category", preset.category);
-      appendAll(heading, [title, category]);
-      appendAll(head, [icon, heading]);
-
-      const description = makeEl(documentRef, "p", "nife-projects-description", preset.description);
-      const badges = makeEl(documentRef, "div", "nife-projects-badges");
-      for (const moduleName of preset.modules) {
-        badges.appendChild(makeEl(documentRef, "span", "nife-projects-chip", moduleName));
-      }
-      const requirement = makeEl(documentRef, "p", "nife-projects-requirement", preset.requires);
-      const debugNote = preset.debuggable === false
-        ? makeEl(documentRef, "p", "nife-projects-requirement nife-projects-debug-note", "Debugger unavailable: this preset calls native SDL2 functions. Use Run (Ctrl+F5) instead.")
-        : null;
-
-      const highlightList = makeEl(documentRef, "ul", "nife-projects-highlights");
-      for (const highlight of preset.highlights) {
-        const item = makeEl(documentRef, "li", null, highlight);
-        highlightList.appendChild(item);
-      }
-
-      const files = renderPresetFiles(preset.id, validateProjectName(projectName).ok ? projectName : preset.defaultName);
-      const fileBox = makeEl(documentRef, "div", "nife-projects-files");
-      const fileLabel = makeEl(documentRef, "div", "nife-projects-label", "Files");
-      const tree = makeEl(documentRef, "ul", "nife-projects-file-list");
-      for (const file of files) {
-        const row = makeEl(documentRef, "li", "nife-projects-file");
-        row.appendChild(iconElement(documentRef, "file", "nife-projects-file-icon"));
-        row.appendChild(makeEl(documentRef, "span", null, file.path));
-        tree.appendChild(row);
-      }
-      appendAll(fileBox, [fileLabel, tree]);
-
-      const mainSource = files.find((file) => file.path === "src/main.nife")?.content || "";
-      const lineCount = mainSource.split("\n").length;
+      const requirement = makeEl(documentRef, "p", "nife-projects-requirement", preset.debuggable === false
+        ? "Requires SDL2. Debugger unavailable for native calls. Use Run (Ctrl+F5)."
+        : preset.requires);
       const preview = makeEl(documentRef, "div", "nife-projects-preview");
       const previewHead = makeEl(documentRef, "div", "nife-projects-preview-head");
-      previewHead.appendChild(makeEl(documentRef, "span", "nife-projects-preview-name", "src/main.nife"));
-      const previewLines = makeEl(documentRef, "span", "nife-projects-preview-lines", `${lineCount} lines`);
+      const tabList = makeEl(documentRef, "div", "nife-projects-tabs");
+      setAttr(tabList, "role", "tablist");
+      setAttr(tabList, "aria-label", "Generated files");
+      const tabs = ["src/main.nife", "README.md"].map((path, index) => {
+        const tab = makeEl(documentRef, "button", "nife-projects-tab", path);
+        tab.type = "button";
+        setAttr(tab, "role", "tab");
+        setAttr(tab, "data-role", path);
+        setAttr(tab, "aria-controls", "nife-project-preview");
+        tab.id = `nife-project-tab-${index}`;
+        const select = (next) => {
+          entry.fileIndex = next;
+          updateEntryValidation(entry);
+          tabs[next].focus();
+        };
+        addListener(tab, "click", () => select(index));
+        addListener(tab, "keydown", (event) => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          select(event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index);
+        });
+        return tabList.appendChild(tab);
+      });
+      previewHead.appendChild(tabList);
+      const previewLines = makeEl(documentRef, "span", "nife-projects-preview-lines");
       previewHead.appendChild(previewLines);
       const pre = makeEl(documentRef, "pre", "nife-projects-code");
-      const code = makeEl(documentRef, "code", null, mainSource);
+      pre.id = "nife-project-preview";
+      pre.tabIndex = 0;
+      setAttr(pre, "role", "tabpanel");
+      const code = makeEl(documentRef, "code");
       pre.appendChild(code);
       appendAll(preview, [previewHead, pre]);
 
@@ -1166,7 +1243,6 @@ public i32 Main() {
       input.placeholder = preset.defaultName;
       input.autocomplete = "off";
       input.spellcheck = false;
-      input.disabled = creating;
       setAttr(input, "aria-describedby", "nife-project-destination nife-project-validation");
       addListener(input, "input", () => setProjectName(input.value));
       addListener(input, "keydown", (event) => {
@@ -1183,7 +1259,7 @@ public i32 Main() {
       const destination = makeEl(documentRef, "div", "nife-projects-destination");
       destination.id = "nife-project-destination";
       const destinationLabel = makeEl(documentRef, "span", "nife-projects-destination-label", "Location");
-      const destinationPath = makeEl(documentRef, "code", "nife-projects-destination-path", "");
+      const destinationPath = makeEl(documentRef, "span", "nife-projects-destination-path", "");
       destinationPath.id = "nife-project-destination-path";
       appendAll(destination, [destinationLabel, destinationPath]);
       const validation = makeEl(documentRef, "div", "nife-projects-validation");
@@ -1191,7 +1267,6 @@ public i32 Main() {
       setAttr(validation, "role", "alert");
       setAttr(validation, "aria-live", "polite");
 
-      const buttonRow = makeEl(documentRef, "div", "nife-projects-actions");
       const createButton = makeEl(documentRef, "button", "nife-projects-create", success ? "Create Another" : "Create Project");
       createButton.type = "button";
       setAttr(createButton, "data-role", "create-project");
@@ -1202,24 +1277,20 @@ public i32 Main() {
         }
         if (canCreate()) void create();
       });
-      buttonRow.appendChild(createButton);
-      if (!workspace()) {
-        const openButton = makeEl(documentRef, "button", "nife-projects-secondary", "Open Folder");
-        openButton.type = "button";
-        addListener(openButton, "click", () => void chooseFolder());
-        buttonRow.appendChild(openButton);
-      }
-      appendAll(form, [field, input, destination, validation, buttonRow]);
-      appendAll(detail, [head, description, badges, requirement, debugNote, highlightList, fileBox, preview, form].filter(Boolean));
+      appendAll(form, [field, input, destination, validation, createButton]);
+      if (success) detail.appendChild(renderSuccess(documentRef, entry, success));
+      appendAll(detail, [form, requirement, preview]);
       entry.refs = {
+        ...entry.refs,
         validation,
         destination: destinationPath,
         createButton,
         nameInput: input,
         previewCode: code,
         previewLines,
+        pre,
+        tabs,
       };
-      updateEntryValidation(entry);
       return detail;
     }
 
@@ -1230,7 +1301,7 @@ public i32 Main() {
       const icon = iconElement(documentRef, "check", "nife-projects-success-icon");
       const copy = makeEl(documentRef, "div", "nife-projects-success-copy");
       copy.appendChild(makeEl(documentRef, "strong", null, `${result.preset.name} created in ${result.folder}`));
-      copy.appendChild(makeEl(documentRef, "span", null, `Opened ${result.mainPath}. Start building or add your own code.`));
+      copy.appendChild(makeEl(documentRef, "span", null, `Opened ${result.mainPath}.`));
       const actions = makeEl(documentRef, "div", "nife-projects-success-actions");
       for (const [label, key, role] of [["Build", "onBuild", "success-build"], ["Run", "onRun", "success-run"], ["Debug", "onDebug", "success-debug"]]) {
         if (typeof opts[key] !== "function") continue;
@@ -1241,11 +1312,6 @@ public i32 Main() {
         addListener(button, "click", () => invokeCallback(key));
         actions.appendChild(button);
       }
-      const again = makeEl(documentRef, "button", "nife-projects-secondary", "New Project");
-      again.type = "button";
-      setAttr(again, "data-role", "success-new");
-      addListener(again, "click", () => resetSuccess());
-      actions.appendChild(again);
       appendAll(banner, [icon, copy, actions]);
       return banner;
     }
@@ -1255,63 +1321,45 @@ public i32 Main() {
       const documentRef = entry.document;
       const preset = currentPreset();
       const hasWorkspace = Boolean(workspace());
-      const root = makeEl(documentRef, "div", "nife-projects arc-plugin-scroll");
+      const root = makeEl(documentRef, "div", "nife-projects-root");
       setAttr(root, "data-role", "nife-projects-root");
       entry.refs = {};
 
       const hero = makeEl(documentRef, "header", "nife-projects-hero");
       const heroCopy = makeEl(documentRef, "div", "nife-projects-hero-copy");
-      heroCopy.appendChild(makeEl(documentRef, "div", "nife-projects-eyebrow", "NIFE TOOLCHAIN"));
-      heroCopy.appendChild(makeEl(documentRef, "h1", "nife-projects-title", "New Nife Project"));
-      heroCopy.appendChild(makeEl(documentRef, "p", "nife-projects-subtitle", "Pick a starting point, name it, and start building. Every preset is plain Nife source with no hidden project files."));
+      heroCopy.appendChild(iconElement(documentRef, "folder"));
+      heroCopy.appendChild(makeEl(documentRef, "h1", "nife-projects-title", PANEL_TITLE));
       const location = makeEl(documentRef, "div", "nife-projects-workspace");
-      location.appendChild(makeEl(documentRef, "span", "nife-projects-workspace-label", "Workspace"));
       const pathEl = makeEl(documentRef, "div", "nife-projects-workspace-path", hasWorkspace ? workspace() : "No folder open");
       pathEl.title = hasWorkspace ? workspace() : "No workspace folder is open";
       location.appendChild(pathEl);
       const changeButton = makeEl(documentRef, "button", "nife-projects-secondary", hasWorkspace ? "Change folder" : "Open folder");
       changeButton.type = "button";
-      changeButton.disabled = creating;
+      entry.refs.changeButton = changeButton;
       setAttr(changeButton, "data-role", "change-folder");
       addListener(changeButton, "click", () => void chooseFolder());
       location.appendChild(changeButton);
       appendAll(hero, [heroCopy, location]);
 
-      const children = [hero];
-      if (success) children.push(renderSuccess(documentRef, entry, success));
-      if (actionError) {
-        const alert = makeEl(documentRef, "div", "nife-projects-alert", actionError);
-        setAttr(alert, "role", "alert");
-        children.push(alert);
-      }
-
       const layout = makeEl(documentRef, "div", "nife-projects-layout");
       const catalog = makeEl(documentRef, "section", "nife-projects-catalog");
       setAttr(catalog, "aria-label", "Project presets");
-      const catalogHead = makeEl(documentRef, "div", "nife-projects-section-head");
-      catalogHead.appendChild(makeEl(documentRef, "h2", "nife-projects-section-title", "Presets"));
-      catalogHead.appendChild(makeEl(documentRef, "span", "nife-projects-section-meta", `${PRESETS.length} templates`));
+      const catalogHead = makeEl(documentRef, "h2", "nife-projects-section-title", "Presets");
       const grid = makeEl(documentRef, "div", "nife-projects-grid");
       for (const item of PRESETS) {
         grid.appendChild(renderCard(documentRef, item));
       }
       appendAll(catalog, [catalogHead, grid]);
+      entry.refs.cards = grid.children;
 
       const detail = renderDetail(documentRef, entry, preset);
       appendAll(layout, [catalog, detail]);
-      children.push(layout);
-
-      const footer = makeEl(documentRef, "p", "nife-projects-footnote", "Projects are created inside the current workspace. Existing files are never overwritten.");
-      children.push(footer);
-
-      const focusKey = captureFocusKey(entry);
-      replaceChildrenOf(entry.root, [root]);
-      const page = makeEl(documentRef, "div", "nife-projects-root");
-      replaceChildrenOf(page, children);
-      replaceChildrenOf(root, [page]);
-      entry.currentRoot = root;
+      appendAll(root, [hero, layout]);
       updateEntryValidation(entry);
-      restoreFocus(entry, focusKey);
+      const focusState = captureFocusState(entry);
+      replaceChildrenOf(entry.root, [root]);
+      entry.currentRoot = root;
+      restoreFocus(entry, focusState);
     }
 
     function containsNode(root, node) {
@@ -1325,17 +1373,27 @@ public i32 Main() {
       return false;
     }
 
-    function captureFocusKey(entry) {
+    function captureFocusState(entry) {
       const active = entry && entry.document ? entry.document.activeElement : null;
       if (!active || !entry.currentRoot || !containsNode(entry.currentRoot, active)) return null;
+      let key = null;
       if (typeof active.getAttribute === "function") {
         const preset = active.getAttribute("data-preset");
-        if (preset) return `preset:${preset}`;
-        const role = active.getAttribute("data-role");
-        if (role) return `role:${role}`;
+        if (preset) key = `preset:${preset}`;
+        else {
+          const role = active.getAttribute("data-role");
+          if (role) key = `role:${role}`;
+        }
       }
-      if (active.id) return `id:${active.id}`;
-      return null;
+      if (!key && active.id) key = `id:${active.id}`;
+      if (!key) return null;
+      const hasSelection = typeof active.selectionStart === "number";
+      return {
+        key,
+        selectionStart: hasSelection ? active.selectionStart : null,
+        selectionEnd: hasSelection ? active.selectionEnd : null,
+        selectionDirection: hasSelection ? active.selectionDirection : null,
+      };
     }
 
     function findFocusTarget(root, key) {
@@ -1361,14 +1419,25 @@ public i32 Main() {
       return walk(root);
     }
 
-    function restoreFocus(entry, key) {
-      if (!key || !entry.currentRoot) return;
-      const target = findFocusTarget(entry.currentRoot, key);
+    function restoreFocus(entry, focusState) {
+      if (!focusState || !focusState.key || !entry.currentRoot) return;
+      const target = findFocusTarget(entry.currentRoot, focusState.key);
       if (!target || target.disabled || typeof target.focus !== "function") return;
       try {
         target.focus();
       } catch {
         // Focus restoration is best-effort.
+      }
+      if (focusState.selectionStart !== null && typeof target.setSelectionRange === "function") {
+        try {
+          target.setSelectionRange(
+            focusState.selectionStart,
+            focusState.selectionEnd === null ? focusState.selectionStart : focusState.selectionEnd,
+            focusState.selectionDirection || "none",
+          );
+        } catch {
+          // Selection restoration is best-effort.
+        }
       }
     }
 
@@ -1377,372 +1446,223 @@ public i32 Main() {
       for (const entry of roots) renderRoot(entry);
     }
 
-    let css = `
+    const css = `
 .nife-projects {
-  --np-tone: var(--app-accent);
+  container: nife-project / inline-size;
   height: 100%;
+  width: 100%;
   min-height: 0;
+  min-width: 0;
   overflow: auto;
   color: var(--app-text);
-  background:
-    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--app-accent) 11%, transparent), transparent 34%),
-    var(--app-canvas);
+  background: var(--app-canvas);
   font-family: var(--font-ui);
   font-size: var(--font-md);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
 }
-.nife-projects * { box-sizing: border-box; }
-.nife-projects [data-tone="success"] { --np-tone: var(--app-success); }
-.nife-projects [data-tone="warning"] { --np-tone: var(--app-warning); }
-.nife-projects [data-tone="secondary"] { --np-tone: var(--app-secondary); }
-.nife-projects-root {
-  width: min(1160px, 100%);
-  margin: 0 auto;
-  padding: 28px 28px 36px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.nife-projects-hero {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-.nife-projects-hero-copy { max-width: 640px; }
-.nife-projects-eyebrow {
-  margin-bottom: 8px;
-  color: var(--app-accent);
-  font-size: var(--font-xs);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-.nife-projects-title {
-  margin: 0 0 8px;
-  color: var(--app-text);
-  font-size: var(--font-4xl);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-}
-.nife-projects-subtitle {
-  margin: 0;
-  color: var(--app-secondary);
-  font-size: var(--font-md);
-  line-height: 1.55;
-}
-.nife-projects-workspace {
-  min-width: 240px;
-  max-width: 360px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--app-surface) 88%, transparent);
-}
-.nife-projects-workspace-label {
-  color: var(--app-muted);
-  font-size: var(--font-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-.nife-projects-workspace-path {
-  overflow: hidden;
-  color: var(--app-text);
-  font-family: var(--font-code);
-  font-size: var(--font-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.nife-projects-workspace .nife-projects-secondary { margin-top: 4px; align-self: flex-start; }
-.nife-projects-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 430px);
-  align-items: start;
-  gap: 18px;
-}
-.nife-projects-catalog { min-width: 0; }
-.nife-projects-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-.nife-projects-section-title {
-  margin: 0;
-  color: var(--app-text);
-  font-size: var(--font-lg);
-  font-weight: 650;
-}
-.nife-projects-section-meta {
-  color: var(--app-muted);
-  font-size: var(--font-sm);
-}
-.nife-projects-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.nife-projects-card {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  width: 100%;
-  min-height: 92px;
-  padding: 14px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--radius-lg);
-  background: var(--app-surface);
-  color: var(--app-text);
-  text-align: left;
-  font-family: var(--font-ui);
-  cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
-}
-.nife-projects-card:hover {
-  border-color: color-mix(in srgb, var(--np-tone) 55%, var(--app-border));
-  background: var(--app-raised);
-}
-.nife-projects-card:active { transform: translateY(1px); }
-.nife-projects-card:focus-visible,
-.nife-projects-create:focus-visible,
-.nife-projects-secondary:focus-visible,
-.nife-projects-input:focus-visible {
+.nife-projects * { box-sizing: border-box; min-width: 0; }
+.nife-projects svg { display: block; width: 16px; height: 16px; }
+.nife-projects button { cursor: pointer; font: inherit; color: inherit; }
+.nife-projects button:disabled,
+.nife-projects button[aria-disabled=true] { cursor: default; opacity: 0.6; }
+.nife-projects :focus-visible {
   outline: 2px solid var(--app-focus-ring);
   outline-offset: 2px;
 }
-.nife-projects-card--selected {
-  border-color: var(--np-tone);
-  background: color-mix(in srgb, var(--np-tone) 8%, var(--app-surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--np-tone) 45%, transparent);
+.nife-projects-root {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
 }
-.nife-projects-card-icon,
-.nife-projects-detail-icon {
-  flex: 0 0 auto;
-  display: inline-flex;
+.nife-projects-hero,
+.nife-projects-hero-copy,
+.nife-projects-workspace {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--np-tone) 15%, transparent);
-  color: var(--np-tone);
+  gap: var(--space-sm);
+  color: var(--app-secondary);
 }
-.nife-projects-card-icon svg,
-.nife-projects-detail-icon svg,
-.nife-projects-success-icon svg,
-.nife-projects-card-check svg,
-.nife-projects-file-icon svg {
-  width: 18px;
-  height: 18px;
-}
-.nife-projects-card-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding-right: 42px;
-}
-.nife-projects-card-name { font-size: var(--font-md); font-weight: 650; }
-.nife-projects-card-tagline {
-  color: var(--app-muted);
-  font-size: var(--font-sm);
-  line-height: 1.4;
-}
-.nife-projects-card-badge {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: 2px 6px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--app-muted) 14%, transparent);
-  color: var(--app-muted);
-  font-size: var(--font-xs);
-  line-height: 1.4;
-}
-.nife-projects-card-check {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  display: none;
-  color: var(--np-tone);
-}
-.nife-projects-card--selected .nife-projects-card-check { display: inline-flex; }
-.nife-projects-detail {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--radius-lg);
+.nife-projects-hero {
+  justify-content: space-between;
+  gap: var(--space-xl);
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-xl);
+  border-bottom: 1px solid var(--app-border);
   background: var(--app-surface);
-  box-shadow: var(--app-shadow-sm);
 }
-.nife-projects-detail-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.nife-projects-detail-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-.nife-projects-detail-title {
+.nife-projects-hero-copy,
+.nife-projects-workspace button { flex: none; }
+.nife-projects-title,
+.nife-projects-section-title,
+.nife-projects-field,
+.nife-projects-card-name {
   margin: 0;
   color: var(--app-text);
-  font-size: var(--font-xl);
-  font-weight: 650;
+  font-size: var(--font-lg);
+  font-weight: 500;
 }
-.nife-projects-category {
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--np-tone) 14%, transparent);
-  color: var(--np-tone);
-  font-size: var(--font-xs);
-  font-weight: 600;
-}
-.nife-projects-description {
-  margin: 0;
-  color: var(--app-secondary);
-  font-size: var(--font-md);
-  line-height: 1.5;
-}
-.nife-projects-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.nife-projects-chip {
-  padding: 2px 7px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--radius-sm);
-  background: var(--app-raised);
-  color: var(--app-secondary);
+.nife-projects-workspace-path {
+  overflow: hidden;
   font-family: var(--font-code);
-  font-size: var(--font-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nife-projects-layout {
+  display: grid;
+  grid-template-columns: clamp(240px, 30%, 312px) minmax(0, 1fr);
+  flex: 1;
+  width: min(1200px, 100%);
+  margin: 0 auto;
+  padding: var(--space-2xl);
+  gap: var(--space-2xl);
+}
+.nife-projects-grid {
+  display: grid;
+  grid-auto-rows: 1fr;
+  margin-top: var(--space-sm);
+  gap: var(--space-xs);
+}
+.nife-projects-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  text-align: left;
+}
+.nife-projects-card:not([aria-pressed=true]):enabled:hover,
+.nife-projects-tab:not([aria-selected=true]):hover { background: var(--app-hover); }
+.nife-projects-card--selected {
+  border-color: color-mix(in srgb, var(--app-accent) 55%, var(--app-border));
+  background: var(--app-selected);
+}
+.nife-projects-card-icon,
+.nife-projects-card-check {
+  flex: none;
+  margin-top: 2px;
+  color: var(--app-secondary);
+}
+.nife-projects-card-check { visibility: hidden; }
+.nife-projects-card--selected .nife-projects-card-check,
+.nife-projects-card--selected .nife-projects-card-icon { visibility: visible; color: var(--app-accent); }
+.nife-projects-card-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  color: var(--app-secondary);
+}
+.nife-projects-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
 }
 .nife-projects-requirement {
   margin: 0;
-  color: var(--app-muted);
-  font-size: var(--font-sm);
-  line-height: 1.45;
-}
-.nife-projects-debug-note { color: var(--app-warning); }
-.nife-projects-highlights {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
   color: var(--app-secondary);
-  font-size: var(--font-sm);
 }
-.nife-projects-highlights li::before {
-  content: "•";
-  margin-right: 6px;
-  color: var(--np-tone);
-}
-.nife-projects-files { display: flex; flex-direction: column; gap: 6px; }
-.nife-projects-label {
-  color: var(--app-muted);
-  font-size: var(--font-xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.nife-projects-file-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.nife-projects-file {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--app-secondary);
-  font-family: var(--font-code);
-  font-size: var(--font-xs);
-}
-.nife-projects-file-icon {
-  display: inline-flex;
-  width: 13px;
-  height: 13px;
-  color: var(--app-muted);
-}
-.nife-projects-file-icon svg { width: 13px; height: 13px; }
 .nife-projects-preview {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 300px;
   overflow: hidden;
   border: 1px solid var(--app-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--app-canvas);
 }
 .nife-projects-preview-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
   border-bottom: 1px solid var(--app-border);
-  background: var(--app-raised);
+  background: var(--app-surface);
   color: var(--app-secondary);
-  font-family: var(--font-code);
-  font-size: var(--font-xs);
 }
-.nife-projects-preview-lines { color: var(--app-muted); }
+.nife-projects-tabs { display: flex; min-width: 0; }
+.nife-projects .nife-projects-tab {
+  padding: var(--space-sm) var(--space-lg);
+  border: 0;
+  background: transparent;
+  font-family: var(--font-code);
+  white-space: nowrap;
+}
+.nife-projects .nife-projects-tab[aria-selected=true] {
+  color: var(--app-text);
+  background: var(--app-canvas);
+  box-shadow: inset 0 -2px var(--app-accent);
+}
+.nife-projects-preview-lines {
+  flex: 0 0 auto;
+  margin-right: var(--space-lg);
+  font-family: var(--font-code);
+  font-size: var(--font-sm);
+  white-space: nowrap;
+}
+.nife-projects-preview :focus-visible { outline-offset: -2px; }
 .nife-projects-code {
-  max-height: 210px;
+  flex: 1;
+  height: 0;
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--space-xl) var(--space-xl) var(--space-xl) 0;
   overflow: auto;
   color: var(--app-text);
   font-family: var(--font-code);
-  font-size: var(--font-xs);
-  line-height: 1.5;
+  font-size: var(--font-md);
+  line-height: 1.65;
+  font-variant-ligatures: none;
+  white-space: pre;
+  user-select: text;
+  counter-reset: line;
   tab-size: 4;
 }
+.nife-projects-code code { font: inherit; }
+.nife-projects-line::before {
+  display: inline-block;
+  width: 5ch;
+  margin-right: var(--space-xl);
+  text-align: right;
+  counter-increment: line;
+  content: counter(line);
+  user-select: none;
+  color: var(--app-muted);
+}
+.nife-projects-keyword { color: var(--app-accent); }
+.nife-projects-string { color: var(--app-success); }
+.nife-projects-number { color: var(--app-warning); }
 .nife-projects-form {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-top: 4px;
-  border-top: 1px solid var(--app-border);
+  gap: var(--space-sm);
 }
 .nife-projects-field {
   color: var(--app-secondary);
-  font-size: var(--font-sm);
-  font-weight: 600;
+  font-size: var(--font-md);
+  font-weight: 500;
 }
 .nife-projects-input {
   width: 100%;
   height: var(--control-height-md);
-  padding: 0 10px;
+  padding: 0 var(--space-lg);
   border: 1px solid var(--app-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--app-input);
   color: var(--app-text);
   font-family: var(--font-code);
   font-size: var(--font-md);
 }
 .nife-projects-input::placeholder { color: var(--app-muted); }
-.nife-projects-input:disabled { opacity: 0.6; }
+.nife-projects-input[readonly] { opacity: 0.6; }
+.nife-projects-input[aria-invalid=true] { border-color: var(--app-error); }
 .nife-projects-destination {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-sm);
   min-width: 0;
   color: var(--app-muted);
-  font-size: var(--font-xs);
+  font-size: var(--font-sm);
 }
 .nife-projects-destination-label { flex: 0 0 auto; }
 .nife-projects-destination-path {
@@ -1759,43 +1679,36 @@ public i32 Main() {
   line-height: 1.4;
 }
 .nife-projects-validation--visible { display: block; }
-.nife-projects-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
-}
 .nife-projects-create,
 .nife-projects-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   height: var(--control-height-md);
-  padding: 0 12px;
+  padding: 0 var(--space-lg);
   border: 1px solid var(--app-border);
   border-radius: var(--radius-sm);
   background: var(--app-raised);
   color: var(--app-text);
   font-family: var(--font-ui);
-  font-size: var(--font-sm);
-  font-weight: 600;
+  font-size: var(--font-md);
+  font-weight: 500;
   cursor: pointer;
 }
 .nife-projects-create {
   border-color: var(--app-accent);
   background: var(--app-accent);
   color: var(--app-accent-text);
+  align-self: flex-start;
 }
-.nife-projects-create:hover:not(:disabled) { background: var(--app-accent-strong); }
-.nife-projects-secondary:hover { background: var(--app-hover); }
-.nife-projects-create:disabled { opacity: 0.45; cursor: default; }
+.nife-projects-create:hover:not(:disabled):not([aria-disabled=true]) { background: var(--app-accent-strong); }
+.nife-projects-secondary:enabled:hover { background: var(--app-hover); }
 .nife-projects-success {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-lg);
   flex-wrap: wrap;
-  padding: 12px 14px;
+  padding: var(--space-lg);
   border: 1px solid color-mix(in srgb, var(--app-success) 45%, var(--app-border));
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--app-success) 10%, var(--app-surface));
@@ -1824,32 +1737,21 @@ public i32 Main() {
   flex-wrap: wrap;
   gap: 6px;
 }
-.nife-projects-alert {
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--app-error) 50%, var(--app-border));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--app-error) 10%, var(--app-surface));
-  color: var(--app-error);
-  font-size: var(--font-sm);
-}
-.nife-projects-footnote {
-  margin: 0;
-  color: var(--app-muted);
-  font-size: var(--font-sm);
-}
-@media (max-width: 940px) {
+@container nife-project (max-width: 840px) {
   .nife-projects-layout { grid-template-columns: 1fr; }
-  .nife-projects-detail { position: static; }
+  .nife-projects-grid { grid-auto-rows: auto; }
 }
-@media (max-width: 620px) {
-  .nife-projects-root { padding: 20px 16px 28px; }
-  .nife-projects-grid { grid-template-columns: 1fr; }
-  .nife-projects-hero { align-items: stretch; }
-  .nife-projects-workspace { max-width: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .nife-projects-card { transition: none; }
-  .nife-projects-card:active { transform: none; }
+@container nife-project (max-width: 560px) {
+  .nife-projects-hero { flex-wrap: wrap; padding: var(--space-lg); gap: var(--space-sm); }
+  .nife-projects-workspace { flex: 1 1 100%; max-width: none; min-width: 0; }
+  .nife-projects-workspace-path { flex: 1; }
+  .nife-projects-layout { padding: var(--space-xl); gap: var(--space-xl); }
+  .nife-projects-card { padding: var(--space-sm) var(--space-lg); }
+  .nife-projects .nife-projects-tab { padding: var(--space-sm); font-size: var(--font-sm); }
+  .nife-projects-preview-lines { margin-right: var(--space-sm); }
+  .nife-projects-code { padding: var(--space-lg) var(--space-lg) var(--space-lg) 0; }
+  .nife-projects-line::before { width: 4ch; margin-right: var(--space-lg); }
+  .nife-projects-success-actions { flex: 1 1 100%; }
 }
 `;
 
@@ -1861,7 +1763,8 @@ public i32 Main() {
       const entry = {
         container,
         document: ownerDocument,
-        root: ownerDocument.createElement("div"),
+        root: makeEl(ownerDocument, "div", "nife-projects arc-plugin-scroll"),
+        fileIndex: 0,
         currentRoot: null,
         refs: {},
       };

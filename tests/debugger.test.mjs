@@ -739,6 +739,21 @@ class FakeNode {
     if (this.ownerDocument) this.ownerDocument.activeElement = this;
   }
 
+  contains(child) {
+    return !!findNode(this, (node) => child === node);
+  }
+
+  setSelectionRange(start, end, direction) {
+    this.selectionStart = start;
+    this.selectionEnd = end;
+    this.selectionDirection = direction;
+  }
+
+  querySelectorAll(selector) {
+    const match = /^\[data-role="(.+)"\]$/.exec(selector);
+    return match ? findAll(this, (node) => node.getAttribute("data-role") === match[1]) : [];
+  }
+
   querySelector(selector) {
     const match = /^\[data-role="(.+)"\]$/.exec(selector);
     if (!match) return null;
@@ -753,6 +768,10 @@ class FakeDocument {
 
   createElement(tagName) {
     return new FakeNode(tagName, this);
+  }
+
+  createElementNS(namespace, tagName) {
+    return this.createElement(tagName);
   }
 }
 
@@ -992,7 +1011,9 @@ test("controller panel renders sections, actions, frames, locals, watches, conso
   assert.match(container.textContent, /Breakpoints/);
   assert.match(container.textContent, /Console/);
   assert.match(container.textContent, /Not paused/);
-  assert.equal(findAll(container, (node) => node.tagName === "BUTTON" && ["Continue", "Pause", "Step Over", "Step Into", "Step Out", "Restart", "Stop"].includes(node.textContent)).length, 7);
+  assert.deepEqual(findAll(container, (node) => attr(node, "data-action")).map((node) => node.textContent),
+    ["Start Debugging", "Pause", "Step Over", "Step Into", "Step Out", "Restart", "Stop"]);
+  assert.equal(container.querySelector('[data-role="primary"]').disabled, false);
 
   controller.setBreakpoint(path, lineOf(source, "i32 y = x + 3"), true);
   assert.match(container.textContent, /src\/main\.nife:3/);
@@ -1004,6 +1025,8 @@ test("controller panel renders sections, actions, frames, locals, watches, conso
 
   // Panel shows the paused frame and status.
   await waitFor(() => container.textContent.includes("Paused (entry)"), "paused panel status");
+  assert.equal(container.querySelector('[data-role="primary"]').textContent, "Continue");
+  assert.equal(container.querySelector('[data-role="primary"]').disabled, false);
   assert.match(container.textContent, /Main/);
   assert.match(container.textContent, /Not paused|No locals/);
 
@@ -1012,6 +1035,10 @@ test("controller panel renders sections, actions, frames, locals, watches, conso
   assert.ok(continued instanceof Promise);
   await waitForState(session, (sessionState) => sessionState.status === "paused" && sessionState.reason === "breakpoint", "controller breakpoint");
   await waitFor(() => container.textContent.includes("Paused (breakpoint)"), "breakpoint panel status");
+  const location = findNode(container, (node) => node.className.includes("nife-debugger-location"));
+  assert.ok(location);
+  assert.equal(location.title, location.textContent);
+  assert.match(location.title, /^Main \(src\/main\.nife:3:\d+\)$/);
   await waitFor(() => container.textContent.includes("x + 1"), "watch row");
   await waitFor(() => container.textContent.includes("3"), "watch value x + 1");
   assert.match(container.textContent, /nope|undeclared|not/i);
@@ -1079,6 +1106,161 @@ test("controller panel renders sections, actions, frames, locals, watches, conso
   assert.equal(container.textContent, "");
   controller.dispose();
   assert.equal(state.editorUnsubscribers.length, 4);
+});
+
+test("panel switches snapshots with nested frames and preserves input selection on refresh", async () => {
+  const path = "src/main.nife";
+  const source = "using Helper;\npublic i32 Main() {\n    return Helper.Twice(2);\n}\n";
+  const helper = "namespace Helper;\npublic i32 Twice(i32 n) {\n    return n * 2;\n}\n";
+  const { api, state } = createMockApi({
+    editorTexts: { [path]: source, "src/helper.nife": helper },
+    storage: { breakpoints: { "src/helper.nife": [3] } },
+  });
+  const index = { ready: true, getNamespaceFiles: () => [{ path: "src/helper.nife", text: helper }] };
+  const controller = createController(api, {
+    loadProgram: () => __internals.NifeWorkspace.loadDebugProgram(api, {
+      activePath: path, compilerPath: "/opt/nifec", libraryDirs: [], index,
+    }),
+  });
+  const doc = new FakeDocument();
+  const container = doc.createElement("div");
+  state.panels.get("debugger").mount(container);
+  const current = () => findNode(container, (node) => attr(node, "aria-current") === "location");
+  const primary = () => container.querySelector('[data-role="primary"]');
+  primary().dispatchEvent("click");
+  await waitFor(() => current(), "helper pause");
+  assert.equal(current().textContent, "3    return n * 2;");
+  assert.match(container.textContent, /public i32 Twice/);
+  assert.doesNotMatch(container.textContent, /return Helper/);
+  state.editorTexts[path] = "edited after launch";
+  const caller = container.querySelectorAll('[data-role="frame"]')[1];
+  caller.focus();
+  caller.dispatchEvent("click");
+  assert.equal(doc.activeElement, container.querySelectorAll('[data-role="frame"]')[1]);
+  assert.equal(current().textContent, "3    return Helper.Twice(2);");
+  assert.doesNotMatch(container.textContent, /edited after launch/);
+  assert.deepEqual(state.openedAt.at(-1), { path, line: 3, col: 12 });
+  for (const role of ["watch-input", "console-input"]) {
+    const input = container.querySelector(`[data-role="${role}"]`);
+    input.focus();
+    input.value = "1 + 2";
+    input.dispatchEvent("input");
+    input.setSelectionRange(1, 3, "backward");
+    controller.selectFrame(0);
+    const next = container.querySelector(`[data-role="${role}"]`);
+    assert.equal(doc.activeElement, next);
+    assert.equal(next.value, "1 + 2");
+    assert.deepEqual([next.selectionStart, next.selectionEnd, next.selectionDirection], [1, 3, "backward"]);
+  }
+  primary().dispatchEvent("click");
+  await waitFor(() => controller.getState().status === "exited", "continue to exit");
+  assert.equal(current(), null);
+  assert.equal(primary().textContent, "Start Debugging");
+  controller.dispose();
+});
+
+test("panel start and restart use the live stop-on-entry setting", async () => {
+  const path = "src/main.nife";
+  const source = `using std;\npublic i32 Main() {\n    return 0;\n}\n`;
+  const { api, state } = createMockApi({
+    activeContext: { path, cursor: { line: 2, column: 1 } },
+    editorTexts: { [path]: source },
+  });
+  let stopOnEntry = false;
+  const program = makeProgram(source, { path });
+  const controller = createController(api, {
+    stopOnEntry: () => stopOnEntry,
+    loadProgram: async () => ({ program, args: [], activePath: path }),
+  });
+  const doc = new FakeDocument();
+  const container = doc.createElement("div");
+  state.panels.get("debugger").mount(container);
+  const primary = () => container.querySelector('[data-role="primary"]');
+  const restart = () => findNode(container, (node) => node.getAttribute("data-action") === "restart");
+
+  primary().dispatchEvent("click");
+  const first = await waitFor(() => {
+    const current = controller.getSession();
+    return current && current.getState().status === "exited" ? current : null;
+  }, "first run without entry pause");
+
+  stopOnEntry = true;
+  primary().dispatchEvent("click");
+  const paused = await waitFor(() => {
+    const current = controller.getSession();
+    return current && current !== first && current.getState().status === "paused" && current.getState().reason === "entry"
+      ? current : null;
+  }, "toolbar start honors stopOnEntry");
+
+  restart().dispatchEvent("click");
+  const restarted = await waitFor(() => {
+    const current = controller.getSession();
+    return current && current !== paused && current.getState().status === "paused" && current.getState().reason === "entry"
+      ? current : null;
+  }, "toolbar restart honors stopOnEntry");
+  assert.notEqual(restarted, paused);
+  controller.dispose();
+});
+
+test("panel preserves section scroll positions when selecting a scrolled stack frame", async () => {
+  const path = "src/main.nife";
+  let source = "using std;\n";
+  for (let index = 1; index <= 12; index += 1) {
+    const next = index === 12 ? "Leaf" : `Call${index + 1}`;
+    source += `\nprivate i32 Call${index}(i32 v) {\n    return ${next}(v + 1);\n}\n`;
+  }
+  source += "\nprivate i32 Leaf(i32 v) {\n    return v;\n}\n\npublic i32 Main() {\n    return Call1(0);\n}\n";
+  const leafLine = lineOf(source, "return v;");
+  const { api, state } = createMockApi({
+    activeContext: { path, cursor: { line: leafLine, column: 1 } },
+    editorTexts: { [path]: source },
+    storage: { breakpoints: { [path]: [leafLine] } },
+  });
+  const controller = createController(api, {
+    loadProgram: async () => ({ program: makeProgram(source, { path }), args: [], activePath: path }),
+  });
+  const doc = new FakeDocument();
+  const container = doc.createElement("div");
+  state.panels.get("debugger").mount(container);
+  const session = await controller.start({ pauseAtEntry: false });
+  await waitForState(
+    session,
+    (current) => current.status === "paused" && current.reason === "breakpoint" && current.frames.length >= 12,
+    "deep stack pause",
+  );
+  const body = (key) => findNode(
+    container,
+    (node) => node.getAttribute("data-scroll-key") === key && String(node.className).includes("nife-debugger-section-body"),
+  );
+  body("stack").scrollTop = 220;
+  body("stack").scrollLeft = 18;
+  body("source").scrollTop = 36;
+  const rows = findAll(container, (node) => node.getAttribute("data-role") === "frame");
+  assert.ok(rows.length >= 12);
+  rows[6].focus();
+  rows[6].dispatchEvent("click");
+  assert.equal(controller.getState().selectedFrame, 6);
+  assert.equal(body("stack").scrollTop, 220);
+  assert.equal(body("stack").scrollLeft, 18);
+  assert.equal(body("source").scrollTop, 36);
+  assert.equal(doc.activeElement.getAttribute("data-role"), "frame");
+  assert.ok(doc.activeElement.textContent.includes(controller.getState().frames[6].name));
+  controller.dispose();
+});
+
+test("panel never borrows active source for a nonmatching frame", async () => {
+  const { api, state } = createMockApi();
+  const program = makeProgram("public void Main() {}", { displayPath: "lib/main.nife" });
+  program.sourceText = "unrelated source";
+  program.activePath = "lib/main.nife";
+  const controller = createController(api, { loadProgram: async () => ({ program }) });
+  const container = new FakeDocument().createElement("div");
+  state.panels.get("debugger").mount(container);
+  const session = await controller.start({ pauseAtEntry: true });
+  await waitForState(session, (current) => current.status === "paused");
+  assert.match(container.textContent, /No source snapshot/);
+  assert.doesNotMatch(container.textContent, /unrelated source/);
+  controller.dispose();
 });
 
 test("controller watches evaluate selected frame and workspace changes reload state", async () => {

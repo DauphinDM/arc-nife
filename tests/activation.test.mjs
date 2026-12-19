@@ -83,6 +83,38 @@ test("activates contributions, language providers, commands, shortcuts and statu
   assert.equal(state.openedPanels.filter((id) => id === "new-project").length, 2);
 });
 
+test("toolbar uses distinct themed icons, shows shortcuts and releases icons", async () => {
+  const { api, state } = setup();
+  const icons = new Map();
+  api.icons.register = (name, svg) => {
+    icons.set(name, svg);
+    return () => icons.delete(name);
+  };
+  const cleanup = await activate(api);
+  assert.equal(new Set(state.actions.map(({ icon }) => icons.get(icon))).size, 4);
+  for (const { id, label, title, icon } of state.actions) {
+    assert.match(icons.get(icon), /stroke="currentColor"/);
+    assert.match(icons.get(icon), /<path\b[^>]*fill="none"/);
+    assert.match(label, /Nife/);
+    if (id === "new-project") continue;
+    const command = id === "debug" ? "debug.start" : id;
+    const binding = state.keybindings.find(({ commandId }) => commandId === command);
+    assert.ok(title.includes(`(${binding.shortcut})`));
+  }
+  cleanup();
+  assert.equal(icons.size, 0);
+});
+
+test("toolbar keeps built-in icons when registration is unavailable or fails", async () => {
+  for (const icons of [undefined, { register() { throw new Error("Unsupported icon"); } }]) {
+    const { api, state } = setup();
+    api.icons = icons;
+    const cleanup = await activate(api);
+    assert.deepEqual(state.actions.map(({ icon }) => icon), ["puzzle", "puzzle", "globe", "server"]);
+    cleanup();
+  }
+});
+
 test("build command compiles the active file and reports success", async (t) => {
   const { api, state } = setup();
   const cleanup = await activate(api);
