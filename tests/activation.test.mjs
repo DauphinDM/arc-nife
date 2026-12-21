@@ -115,6 +115,30 @@ test("toolbar keeps built-in icons when registration is unavailable or fails", a
   }
 });
 
+test("registers the Nife file icon and ignores unsupported registers", async () => {
+  const { api } = setup();
+  const registered = [];
+  api.files.registerIcon = (definition) => {
+    registered.push(definition);
+    return () => {
+      registered.length = 0;
+    };
+  };
+  const cleanup = await activate(api);
+  assert.equal(registered.length, 1);
+  assert.deepEqual(registered[0].extensions, ["nife"]);
+  assert.match(registered[0].svg, /<svg\b/);
+  cleanup();
+  assert.equal(registered.length, 0);
+
+  for (const registerIcon of [undefined, () => { throw new Error("Unsupported icon"); }]) {
+    const unsupported = setup();
+    unsupported.api.files.registerIcon = registerIcon;
+    const dispose = await activate(unsupported.api);
+    dispose();
+  }
+});
+
 test("build command compiles the active file and reports success", async (t) => {
   const { api, state } = setup();
   const cleanup = await activate(api);

@@ -11890,6 +11890,16 @@ async function NifeActivate(api) {
     onClick: () => void debugStart(),
   });
 
+  try {
+    if (typeof api.files?.registerIcon === "function") {
+      const fileIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#00E5FF"/><stop offset="100%" stop-color="#007BFF"/></linearGradient></defs><path fill="url(#g)" d="M0 2Q0 0 2 0H14V13L27 0H36L50 14V48Q50 50 48 50H36V14H14V50H2Q0 50 0 48V27L13 14H0Z"/></svg>`;
+      const off = api.files.registerIcon({ extensions: ["nife"], svg: fileIconSvg });
+      if (typeof off === "function") cleanupFns.push(off);
+    }
+  } catch {
+    // file icons are optional on older Arc builds
+  }
+
   const registerContextItem = (definition) => {
     api.ui.registerContextMenuItem(definition);
   };
