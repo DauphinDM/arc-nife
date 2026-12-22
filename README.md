@@ -100,12 +100,12 @@ The debugger looks for modules in the workspace index first, then checks `librar
 ```sh
 git clone https://github.com/DauphinDM/arc-nife.git
 cd arc-nife
-node scripts/build.mjs          # regenerate plugin/main.js (or use npm run build)
-node scripts/build.mjs --check  # check that the bundle matches the source
-node --test tests/*.test.mjs    # run the test suite
+node scripts/build.mjs          # regenerate plugin modules and stylesheets (or use npm run build)
+node scripts/build.mjs --check  # check that generated outputs match the source
+npm test                        # build and run the test suite
 ```
 
-Edit `src/*.js`, not the generated `plugin/main.js`. To import a local build, zip the contents of `plugin/` (`plugin.json`, `main.js`, and `icon.png`) and import that archive in Arc.
+Edit `src/*.js` and `src/*.css`, not the generated files under `plugin/`. The build emits `main.js`, one JavaScript module per source file, and separate CSS files. To import a local build, zip the contents of `plugin/` (including all generated JavaScript and CSS files) and import that archive in Arc.
 
 Integration tests look for a Nife checkout at `../nife` or `NIFE_REPO`. For compiler tests, build `build/nifec` in that checkout with `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` followed by `cmake --build build -j`.
 

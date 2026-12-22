@@ -231,8 +231,8 @@ test("controller panel lists presets, switches detail, validates names, and crea
   const panel = state.panels.get("new-project");
   assert.ok(panel);
   assert.equal(panel.title, "New Nife Project");
-  assert.ok(state.styles.some((css) => css.includes(".nife-projects")));
-  const css = state.styles.find((entry) => entry.includes(".nife-projects"));
+  const css = await fs.readFile(path.join(ROOT, "plugin/templates.css"), "utf8");
+  assert.match(css, /\.nife-projects/);
   assert.match(css, /--app-surface/);
   assert.match(css, /--font-code/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
@@ -370,7 +370,7 @@ test("project picker previews both files with keyboard tabs, line numbers and ea
   assert.equal(input.getAttribute("aria-invalid"), "false");
   assert.equal(input.getAttribute("aria-describedby"), "nife-project-destination nife-project-validation");
 
-  const css = mock.state.styles.find((entry) => entry.includes(".nife-projects"));
+  const css = await fs.readFile(path.join(ROOT, "plugin/templates.css"), "utf8");
   assert.match(css, /container: nife-project \/ inline-size/);
   assert.match(css, /@container nife-project/);
   assert.match(css, /nife-projects-line::before/);

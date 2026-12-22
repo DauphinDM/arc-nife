@@ -1,0 +1,395 @@
+.nife-debugger-mount {
+  container: nife-debugger / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.nife-debugger {
+  box-sizing: border-box;
+  border: 1px solid var(--app-border);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  height: 100%;
+  min-height: 0;
+  color: var(--app-text);
+  background: var(--app-surface);
+  font-family: var(--font-ui);
+  font-size: var(--font-md);
+  line-height: var(--leading-normal);
+}
+.nife-debugger * { box-sizing: border-box; }
+.nife-debugger :is(button,input):focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
+}
+.nife-debugger-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  min-height: 48px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-surface);
+}
+.nife-debugger-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.nife-debugger-group + .nife-debugger-group {
+  border-left: 1px solid var(--app-border);
+  padding-left: var(--space-sm);
+}
+.nife-debugger-group svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nife-debugger [data-action="stop"]:enabled svg { color: var(--app-error); }
+.nife-debugger [data-action="restart"] svg { color: var(--app-success); }
+.nife-debugger-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  height: 28px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-sm);
+  background: var(--app-raised);
+  color: var(--app-text);
+  font-family: var(--font-ui);
+  font-size: var(--font-md);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nife-debugger-button:hover:not(:disabled) { background: var(--app-hover); }
+.nife-debugger-group .nife-debugger-button:not(.nife-debugger-button--primary):not(:hover),
+.nife-debugger-group .nife-debugger-button:disabled { background: transparent; border-color: transparent; }
+.nife-debugger-button:disabled { color: var(--app-muted); cursor: default; }
+@container nife-debugger (min-width: 1060px) {
+  .nife-debugger-button[data-key]::after {
+    content: attr(data-key);
+    font: var(--font-sm) var(--font-code);
+    opacity: 0.8;
+  }
+}
+.nife-debugger-button--primary {
+  border-color: var(--app-accent);
+  background: var(--app-accent);
+  color: var(--app-accent-text);
+}
+.nife-debugger-button--primary:hover:not(:disabled) { background: var(--app-accent-strong); }
+.nife-debugger-summary {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-lg);
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-canvas);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nife-debugger-status { color: var(--app-secondary); font-weight: 500; min-width: 0; }
+.nife-debugger-status::before {
+  content: "";
+  display: inline-block;
+  width: var(--space-sm);
+  height: var(--space-sm);
+  margin-right: var(--space-sm);
+  border-radius: var(--radius-circle, 50%);
+  background: currentColor;
+}
+.nife-debugger-location {
+  flex: 1 1 16em;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-secondary);
+  font-family: var(--font-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nife-debugger-status--running { color: var(--app-success); }
+.nife-debugger-status--error { color: var(--app-error); }
+.nife-debugger-status--paused { color: var(--app-warning); }
+.nife-debugger-status--exited { color: var(--app-success); }
+.nife-debugger-status--stopped { color: var(--app-muted); }
+.nife-debugger-sections {
+  flex: 1 1 0;
+  min-height: 180px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(220px, 1fr) minmax(180px, 1fr);
+  grid-template-areas: "source locals stack" "console watch breakpoints";
+  gap: 1px;
+  background: var(--app-border);
+  overflow: auto;
+}
+.nife-debugger-section {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-canvas);
+  overflow: hidden;
+}
+.nife-debugger-section--source { grid-area: source; }
+.nife-debugger-section--stack { grid-area: stack; }
+.nife-debugger-section--locals { grid-area: locals; }
+.nife-debugger-section--breakpoints { grid-area: breakpoints; }
+.nife-debugger-section--watch { grid-area: watch; }
+.nife-debugger-section--console { grid-area: console; }
+@container nife-debugger (max-width: 979px) {
+  .nife-debugger-sections {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.9fr) minmax(0, 1fr);
+    grid-template-areas: "source stack" "locals watch" "console breakpoints";
+  }
+}
+@container nife-debugger (max-width: 759px) {
+  .nife-debugger-toolbar { padding: var(--space-sm); gap: var(--space-xs); }
+  .nife-debugger-group { flex-wrap: wrap; }
+  .nife-debugger-group + .nife-debugger-group { padding-left: 0; border-left: 0; }
+  .nife-debugger-group .nife-debugger-button { padding: 0 var(--space-xs); }
+}
+@container nife-debugger (max-width: 569px) {
+  .nife-debugger-sections {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(220px, 1fr) minmax(180px, 1fr) repeat(4, minmax(145px, 1fr));
+    grid-template-areas: "source" "console" "stack" "locals" "watch" "breakpoints";
+  }
+}
+.nife-debugger-section--source .nife-debugger-section-body {
+  padding: var(--space-sm) 0;
+}
+.nife-debugger-section--source .nife-debugger-placeholder { padding-inline: var(--space-lg); }
+.nife-debugger-source-line {
+  display: flex;
+  gap: var(--space-lg);
+  padding-right: var(--space-sm);
+  font-family: var(--font-code);
+  font-size: var(--font-md);
+  line-height: var(--leading-normal);
+  white-space: pre;
+  tab-size: 4;
+  min-width: 100%;
+  width: max-content;
+}
+.nife-debugger-line-number {
+  min-width: 5ch;
+  color: var(--app-secondary);
+  text-align: right;
+  user-select: none;
+}
+.nife-debugger-source-line[aria-current] {
+  background: var(--app-selected);
+  background: color-mix(in srgb, var(--app-warning) 14%, var(--app-canvas));
+  box-shadow: inset 3px 0 var(--app-warning);
+}
+.nife-debugger-source-line[aria-current] .nife-debugger-line-number { color: var(--app-warning); }
+.nife-debugger-section-title {
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-family: var(--font-ui);
+  font-size: var(--font-lg);
+  font-weight: 500;
+}
+.nife-debugger-section-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-sm);
+  color: var(--app-text);
+  font-size: var(--font-md);
+}
+.nife-debugger-placeholder {
+  padding: var(--space-xs);
+  color: var(--app-secondary);
+}
+.nife-debugger-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--app-text);
+  font-family: var(--font-ui);
+  font-size: var(--font-md);
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+.nife-debugger-row:hover { background: var(--app-hover); }
+.nife-debugger-row--selected { background: var(--app-selected); box-shadow: inset 2px 0 var(--app-accent); }
+.nife-debugger-frame-name { color: var(--app-text); font-weight: 500; }
+.nife-debugger-frame-location {
+  color: var(--app-secondary);
+  font-family: var(--font-code);
+  font-size: var(--font-md);
+  overflow-wrap: anywhere;
+}
+.nife-debugger-locals {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-code);
+  font-size: var(--font-md);
+}
+.nife-debugger-locals th {
+  padding: var(--space-xs);
+  border-bottom: 1px solid var(--app-border);
+  color: var(--app-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--font-md);
+  font-weight: 500;
+  text-align: left;
+}
+.nife-debugger-locals td {
+  padding: var(--space-xs);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.nife-debugger-local-name { color: var(--app-accent); }
+.nife-debugger-local-type { color: var(--app-secondary); }
+.nife-debugger-local-value, .nife-debugger-watch-value { white-space: pre-wrap; }
+.nife-debugger-form {
+  display: flex;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
+}
+.nife-debugger-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-sm);
+  background: var(--app-input);
+  color: var(--app-text);
+  font-family: var(--font-code);
+  font-size: var(--font-md);
+}
+.nife-debugger-input:focus {
+  outline: 1px solid var(--app-focus-ring);
+  outline-offset: -1px;
+}
+.nife-debugger-watch-row,
+.nife-debugger-breakpoint-row {
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs);
+  border-radius: var(--radius-xs);
+}
+.nife-debugger-watch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) auto;
+}
+.nife-debugger-breakpoint-row { display: flex; }
+.nife-debugger-watch-row:hover,
+.nife-debugger-breakpoint-row:hover { background: var(--app-hover); }
+.nife-debugger-watch-expression {
+  min-width: 0;
+  color: var(--app-text);
+  font-family: var(--font-code);
+  overflow-wrap: anywhere;
+}
+.nife-debugger-watch-value {
+  min-width: 0;
+  color: var(--app-accent);
+  font-family: var(--font-code);
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nife-debugger-placeholder-inline {
+  color: var(--app-muted);
+  font-family: var(--font-ui);
+}
+.nife-debugger-error { color: var(--app-error); }
+.nife-debugger-icon-button {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--app-muted);
+  font-family: var(--font-ui);
+  font-size: var(--font-md);
+  line-height: 1;
+  cursor: pointer;
+}
+.nife-debugger-icon-button:hover {
+  border-color: var(--app-border);
+  background: var(--app-selected);
+  color: var(--app-text);
+}
+.nife-debugger-checkbox {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--app-accent);
+}
+.nife-debugger-breakpoint-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-xs);
+  border: 0;
+  background: transparent;
+  color: var(--app-text);
+  font-family: var(--font-code);
+  font-size: var(--font-md);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.nife-debugger-breakpoint-open:hover { color: var(--app-accent); }
+.nife-debugger-console-output {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  overflow: auto;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-canvas);
+  color: var(--app-text);
+  font-family: var(--font-code);
+  font-size: var(--font-md);
+  line-height: var(--leading-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.nife-debugger-console-output:empty::before {
+  content: "Program output and expression results appear here.";
+  color: var(--app-secondary);
+  font-family: var(--font-ui);
+}
+.nife-debugger-section--console .nife-debugger-form {
+  margin: 0;
+  padding: var(--space-sm);
+}
+.nife-debugger-section--console .nife-debugger-section-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}

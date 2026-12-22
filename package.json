@@ -1,6 +1,6 @@
 {
   "name": "arc-nife",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Nife language, build, run, and debug plugin for Arc",
@@ -8,6 +8,6 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "node scripts/build.mjs --check",
-    "test": "node scripts/build.mjs && node --test tests/*.test.mjs"
+    "test": "node scripts/build.mjs && node --import ./tests/css-hooks.mjs --test tests/*.test.mjs"
   }
 }

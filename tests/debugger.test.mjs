@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { __internals } from "../plugin/main.js";
 
@@ -938,15 +939,16 @@ test("controller registers panel/styles and toggles normalized persisted breakpo
   assert.ok(panel);
   assert.equal(panel.title, "Nife Debugger");
   assert.deepEqual(state.decorationTypes[0], { gutter: true });
+  const staticCss = readFileSync(new URL("../plugin/debugger.css", import.meta.url), "utf8");
+  assert.match(staticCss, /--app-surface/);
+  assert.match(staticCss, /--app-error/);
+  assert.match(staticCss, /--font-code/);
+  assert.match(staticCss, /var\(--radius-sm\)/);
+  assert.doesNotMatch(staticCss, /#[0-9a-fA-F]{3,8}\b/);
   assert.equal(state.styles.length, 1);
   const css = state.styles[0];
-  assert.match(css, /--app-surface/);
-  assert.match(css, /--app-error/);
-  assert.match(css, /--font-code/);
-  assert.match(css, /var\(--radius-sm\)/);
   assert.match(css, /\.arc-plugin-decoration-arc-nife-decoration-1-gutter/);
   assert.match(css, /\.arc-plugin-decoration-arc-nife-decoration-2/);
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
 
   const toggled = controller.toggleBreakpoint();
   assert.deepEqual(toggled, { path: "src/main.nife", line: 3, enabled: true });
