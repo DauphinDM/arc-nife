@@ -127,7 +127,7 @@ test("shows UI editor toolbar action only when a UI app exists and opens the det
     files: {
       "demo/src/app.ui.xml": '<ui title="Detected UI" width="800" height="600"><col><heading level="1">Detected</heading></col></ui>',
       "demo/src/app.ui.css": ".app { gap: 8px; }\n",
-      "demo/src/main.nife": 'using Neat;\npublic i32 Main() => Neat.Run("Detected UI", 800, 600, "demo/app.nwap");\n',
+      "demo/src/main.nife": 'using Neat;\npublic i32 Main() => Neat.Run("Detected UI", 800, 600, "demo/src/app.ui.xml", "demo/src/app.ui.css");\n',
     },
   });
   const cleanup = await activate(api);
@@ -192,6 +192,31 @@ test("build command compiles the active file and reports success", async (t) => 
   assert.ok(state.notifications.some((entry) => /Nife build succeeded/.test(entry.message)));
   assert.equal(state.statusItems.get("status").text, "Nife: Build succeeded");
   assert.equal(state.diagnostics.get("nife").markers.size, 0);
+});
+
+test("build rebuilds Neat sidecar packs from markup and stylesheet before nifec", async (t) => {
+  const source = 'using Neat;\npublic i32 Main() => Neat.Run("Demo", 800, 600, "demo/src/app.ui.xml", "demo/src/app.ui.css");\n';
+  let packPresentAtCompile = false;
+  const { api, state } = setup({
+    active: "demo/src/main.nife",
+    files: {
+      "demo/src/main.nife": source,
+      "demo/src/app.ui.xml": '<ui title="Demo" width="800" height="600"><col><heading level="1">Demo</heading></col></ui>',
+      "demo/src/app.ui.css": ".app { gap: 10px; }\n",
+    },
+    exec: () => {
+      packPresentAtCompile = state.files.has("demo/src/app.ui.nwap");
+      return { code: 0, stdout: "", stderr: "" };
+    },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup());
+  await tick();
+  const result = await state.commands.get("arc-nife:build").run();
+  assert.equal(result.ok, true);
+  assert.equal(packPresentAtCompile, true, "sidecar is written before nifec runs");
+  assert.equal(state.files.has("demo/app.nwap"), false);
+  assert.match(api.__outputText(), /Prepared Neat pack: demo\/src\/app\.ui\.nwap/);
 });
 
 test("build failure publishes compiler diagnostics with mapped offsets", async (t) => {
