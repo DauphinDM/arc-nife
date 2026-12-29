@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Nife language, build, run, and debug plugin for Arc",
+  "description": "Nife language, build, run, debug, and Neat UI editor plugin for Arc",
   "repository": "https://github.com/DauphinDM/arc-nife",
   "scripts": {
     "build": "node scripts/build.mjs",

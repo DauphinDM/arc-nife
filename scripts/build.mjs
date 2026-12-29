@@ -11,6 +11,7 @@ const SOURCES = [
   ["40-language.js", "NifeLanguage"],
   ["50-debugger.js", "NifeDebugger"],
   ["60-templates.js", "NifeTemplates"],
+  ["65-neat.js", "NifeNeat"],
   ["90-activate.js", "NifeActivate"],
 ];
 const OUTPUT = path.join(ROOT, "plugin", "main.js");

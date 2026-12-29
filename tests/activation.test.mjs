@@ -55,7 +55,7 @@ test("activates contributions, language providers, commands, shortcuts and statu
   for (const id of [
     "new-project", "build", "run", "run-with-args", "run-in-terminal", "stop-run",
     "debug.start", "debug.pause", "debug.step-over", "debug.step-into", "debug.step-out",
-    "debug.stop", "debug.restart", "debug.toggle-breakpoint", "debug.open", "select-target",
+    "debug.stop", "debug.restart", "debug.toggle-breakpoint", "debug.open", "select-target", "ui-editor",
   ]) {
     assert.ok(state.commands.has(`arc-nife:${id}`), `missing command ${id}`);
   }
@@ -68,19 +68,27 @@ test("activates contributions, language providers, commands, shortcuts and statu
   assert.equal(shortcuts.get("debug.step-out"), "Shift+F11");
   assert.equal(shortcuts.get("debug.stop"), "Shift+F5");
   assert.equal(shortcuts.get("debug.toggle-breakpoint"), "F9");
-  assert.equal(state.actions.length, 4);
+  assert.equal(state.actions.length, 5);
   assert.equal(state.contextMenuItems.length, 3);
   assert.ok(state.statusItems.has("status"));
   assert.equal(state.context.get("arc-nife.enabled"), true);
   assert.ok(state.panels.get("debugger"), "debugger panel registered");
   assert.ok(state.panels.get("new-project"), "new project panel registered");
   assert.equal(state.panels.get("new-project").title, "New Nife Project");
+  assert.ok(state.panels.get("ui-editor"), "Neat UI editor panel registered");
+  assert.equal(state.panels.get("ui-editor").title, "Neat UI Editor");
   await state.commands.get("arc-nife:new-project").run();
   assert.ok(state.openedPanels.includes("new-project"));
   const newAction = state.actions.find((action) => action.id === "new-project");
   assert.ok(newAction);
   newAction.onClick();
   assert.equal(state.openedPanels.filter((id) => id === "new-project").length, 2);
+  await state.commands.get("arc-nife:ui-editor").run();
+  assert.ok(state.openedPanels.includes("ui-editor"));
+  const uiAction = state.actions.find((action) => action.id === "ui-editor");
+  assert.ok(uiAction);
+  uiAction.onClick();
+  assert.equal(state.openedPanels.filter((id) => id === "ui-editor").length, 2);
 });
 
 test("toolbar uses distinct themed icons, shows shortcuts and releases icons", async () => {
@@ -91,12 +99,12 @@ test("toolbar uses distinct themed icons, shows shortcuts and releases icons", a
     return () => icons.delete(name);
   };
   const cleanup = await activate(api);
-  assert.equal(new Set(state.actions.map(({ icon }) => icons.get(icon))).size, 4);
+  assert.equal(new Set(state.actions.map(({ icon }) => icons.get(icon))).size, 5);
   for (const { id, label, title, icon } of state.actions) {
     assert.match(icons.get(icon), /stroke="currentColor"/);
     assert.match(icons.get(icon), /<path\b[^>]*fill="none"/);
     assert.match(label, /Nife/);
-    if (id === "new-project") continue;
+    if (id === "new-project" || id === "ui-editor") continue;
     const command = id === "debug" ? "debug.start" : id;
     const binding = state.keybindings.find(({ commandId }) => commandId === command);
     assert.ok(title.includes(`(${binding.shortcut})`));
@@ -110,7 +118,7 @@ test("toolbar keeps built-in icons when registration is unavailable or fails", a
     const { api, state } = setup();
     api.icons = icons;
     const cleanup = await activate(api);
-    assert.deepEqual(state.actions.map(({ icon }) => icon), ["puzzle", "puzzle", "globe", "server"]);
+    assert.deepEqual(state.actions.map(({ icon }) => icon), ["puzzle", "puzzle", "globe", "server", "layout"]);
     cleanup();
   }
 });

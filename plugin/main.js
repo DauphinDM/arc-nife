@@ -11026,6 +11026,1266 @@ public i32 Main() {
   };
 })();
 
+// ---- src/65-neat.js ----
+const NifeNeat = (() => {
+  "use strict";
+
+  const PALETTE = [
+    { tag: "row", label: "Row", group: "Layout", container: true },
+    { tag: "col", label: "Column", group: "Layout", container: true },
+    { tag: "grid", label: "Grid", group: "Layout", container: true },
+    { tag: "panel", label: "Panel", group: "Layout", container: true },
+    { tag: "card", label: "Card", group: "Layout", container: true },
+    { tag: "scroll", label: "Scroll", group: "Layout", container: true },
+    { tag: "heading", label: "Heading", group: "Text" },
+    { tag: "text", label: "Text", group: "Text" },
+    { tag: "label", label: "Label", group: "Text" },
+    { tag: "badge", label: "Badge", group: "Text" },
+    { tag: "button", label: "Button", group: "Controls" },
+    { tag: "input", label: "Input", group: "Controls" },
+    { tag: "textarea", label: "Text area", group: "Controls" },
+    { tag: "checkbox", label: "Checkbox", group: "Controls" },
+    { tag: "select", label: "Select", group: "Controls" },
+    { tag: "slider", label: "Slider", group: "Controls" },
+    { tag: "progress", label: "Progress", group: "Controls" },
+    { tag: "image", label: "Image", group: "Media" },
+    { tag: "divider", label: "Divider", group: "Media" },
+    { tag: "spacer", label: "Spacer", group: "Media" },
+    { tag: "webview", label: "WebFrame", group: "Media" },
+  ];
+  const PALETTE_BY_TAG = Object.fromEntries(PALETTE.map((entry) => [entry.tag, entry]));
+  const ALLOWED_ATTRS = {
+    row: new Set(["id", "class", "aria-label"]), col: new Set(["id", "class", "aria-label"]),
+    panel: new Set(["id", "class", "aria-label"]), card: new Set(["id", "class", "aria-label"]),
+    scroll: new Set(["id", "class", "aria-label"]), grid: new Set(["id", "class", "aria-label", "cols"]),
+    spacer: new Set(["id", "class", "aria-label"]), divider: new Set(["id", "class", "aria-label"]),
+    text: new Set(["id", "class", "aria-label", "muted"]), label: new Set(["id", "class", "aria-label", "muted"]),
+    badge: new Set(["id", "class", "aria-label", "muted"]), heading: new Set(["id", "class", "aria-label", "level"]),
+    button: new Set(["id", "class", "aria-label", "action", "kind", "disabled"]),
+    input: new Set(["id", "class", "aria-label", "type", "name", "value", "placeholder", "min", "max", "step", "disabled", "readonly", "required", "events"]),
+    textarea: new Set(["id", "class", "aria-label", "name", "placeholder", "rows", "cols", "value", "disabled", "readonly", "events"]),
+    checkbox: new Set(["id", "class", "aria-label", "name", "value", "checked", "disabled", "events"]),
+    select: new Set(["id", "class", "aria-label", "name", "disabled", "events"]),
+    option: new Set(["value", "selected"]),
+    slider: new Set(["id", "class", "aria-label", "name", "min", "max", "step", "value", "events"]),
+    progress: new Set(["id", "class", "aria-label", "value", "max"]),
+    image: new Set(["id", "class", "aria-label", "src", "alt"]),
+    webview: new Set(["id", "class", "aria-label", "src", "title", "toolbar", "sandbox"]),
+  };
+  const CONTAINERS = new Set(["ui", "row", "col", "grid", "panel", "card", "scroll", "select"]);
+  const ALLOWED_TAGS = new Set(["ui", "row", "col", "grid", "panel", "card", "scroll", "spacer", "divider",
+    "text", "label", "heading", "badge", "button", "input", "textarea", "checkbox", "select", "option",
+    "slider", "progress", "image", "webview", "webframe"]);
+  const VOID_TAGS = new Set(["input", "slider", "progress", "image", "webview", "webframe", "spacer", "divider"]);
+  const TEXT_TAGS = new Set(["text", "label", "heading", "badge", "button", "checkbox", "option", "textarea"]);
+  const BAD_CSS = /@import|<\/style|javascript:|expression\s*\(/i;
+  const REMOTE_CSS_URL = /url\(\s*['"]?(?:https?:)?\/\//i;
+  const ASSET_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$/;
+
+  const BASE_CSS = `:root {
+  color-scheme: light dark;
+  --neat-bg: #f5f6f8;
+  --neat-surface: #ffffff;
+  --neat-surface-2: #eef1f5;
+  --neat-text: #17202b;
+  --neat-muted: #5c6b7a;
+  --neat-border: #d5dbe3;
+  --neat-accent: #2f6feb;
+  --neat-accent-text: #ffffff;
+  --neat-danger: #c93a3a;
+  --neat-radius: 10px;
+  --neat-gap: 12px;
+  --neat-pad: 16px;
+  --neat-font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --neat-bg: #151920;
+    --neat-surface: #1e242e;
+    --neat-surface-2: #27303c;
+    --neat-text: #eef2f7;
+    --neat-muted: #a5b2c2;
+    --neat-border: #354151;
+    --neat-accent: #6b9bff;
+  }
+}
+.neat-theme-light { --neat-bg:#f5f6f8; --neat-surface:#ffffff; --neat-surface-2:#eef1f5; --neat-text:#17202b; --neat-muted:#5c6b7a; --neat-border:#d5dbe3; --neat-accent:#2f6feb; }
+.neat-theme-dark { --neat-bg:#151920; --neat-surface:#1e242e; --neat-surface-2:#27303c; --neat-text:#eef2f7; --neat-muted:#a5b2c2; --neat-border:#354151; --neat-accent:#6b9bff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); background: var(--neat-bg); color: var(--neat-text); }
+.neat-root { min-height: 100vh; padding: var(--neat-pad); display: flex; flex-direction: column; gap: var(--neat-gap); background: var(--neat-bg); color: var(--neat-text); }
+.neat-row { display: flex; flex-direction: row; gap: var(--neat-gap); align-items: stretch; }
+.neat-col { display: flex; flex-direction: column; gap: var(--neat-gap); flex: 1; min-width: 0; }
+.neat-panel { background: var(--neat-surface); border: 1px solid var(--neat-border); border-radius: var(--neat-radius); padding: var(--neat-pad); display: flex; flex-direction: column; gap: var(--neat-gap); }
+.neat-scroll { overflow: auto; flex: 1; min-height: 0; }
+.neat-spacer { flex: 1 1 auto; min-height: 8px; min-width: 8px; }
+.neat-divider { border: 0; border-top: 1px solid var(--neat-border); width: 100%; margin: 0; }
+.neat-grid { display: grid; gap: var(--neat-gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.neat-grid[data-cols="1"] { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.neat-grid[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.neat-grid[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.neat-grid[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.neat-grid[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.neat-grid[data-cols="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.neat-grid[data-cols="7"] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.neat-grid[data-cols="8"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.neat-heading { margin: 0; line-height: 1.2; }
+.neat-text, .neat-label { line-height: 1.45; }
+.neat-muted { color: var(--neat-muted); }
+.neat-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--neat-surface-2); color: var(--neat-muted); font-size: 12px; align-self: flex-start; }
+.neat-button { appearance: none; border: 1px solid var(--neat-border); background: var(--neat-surface-2); color: var(--neat-text); border-radius: 8px; padding: 9px 14px; font: inherit; cursor: pointer; align-self: flex-start; }
+.neat-button:hover { border-color: var(--neat-accent); }
+.neat-button:focus-visible, .neat-input:focus-visible, .neat-check input:focus-visible { outline: 2px solid var(--neat-accent); outline-offset: 2px; }
+.neat-button:disabled { opacity: .55; cursor: default; }
+.neat-button-primary { background: var(--neat-accent); border-color: var(--neat-accent); color: var(--neat-accent-text); }
+.neat-button-ghost { background: transparent; }
+.neat-button-danger { background: var(--neat-danger); border-color: var(--neat-danger); color: #fff; }
+.neat-input { width: 100%; border: 1px solid var(--neat-border); border-radius: 8px; padding: 9px 11px; background: var(--neat-surface); color: var(--neat-text); font: inherit; }
+.neat-textarea { min-height: 92px; resize: vertical; }
+.neat-select { width: 100%; }
+.neat-range { width: 100%; accent-color: var(--neat-accent); }
+.neat-progress { width: 100%; height: 10px; accent-color: var(--neat-accent); }
+.neat-image { max-width: 100%; height: auto; border-radius: 8px; display: block; }
+.neat-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.neat-webview { display: flex; flex-direction: column; min-height: 240px; flex: 1 1 auto; border: 1px solid var(--neat-border); border-radius: var(--neat-radius); overflow: hidden; background: var(--neat-surface); }
+.neat-webview-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--neat-surface-2); border-bottom: 1px solid var(--neat-border); font-size: 13px; color: var(--neat-muted); }
+.neat-webview-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.neat-webview-reload { border: 1px solid var(--neat-border); background: var(--neat-surface); color: var(--neat-text); border-radius: 6px; padding: 2px 8px; cursor: pointer; font: inherit; }
+.neat-webview-frame { border: 0; width: 100%; flex: 1 1 auto; min-height: 240px; background: #fff; }
+[hidden] { display: none !important; }`;
+
+  const RUNTIME_JS = `(function () {
+  "use strict";
+  const version = 1;
+  const send = (message) => {
+    const text = JSON.stringify(message);
+    if (window.nife && typeof window.nife.send === "function") {
+      try { window.nife.send(text); } catch (error) {}
+    }
+    return text;
+  };
+  const byId = (id) => {
+    if (!id) return null;
+    const all = document.querySelectorAll("[data-neat-id]");
+    for (const node of all) if (node.getAttribute("data-neat-id") === id) return node;
+    return null;
+  };
+  const valueOf = (node) => {
+    if (!node) return "";
+    if (node.type === "checkbox") return Boolean(node.checked);
+    if (node.tagName === "SELECT" || node.tagName === "INPUT" || node.tagName === "TEXTAREA") return String(node.value);
+    return String(node.textContent || "");
+  };
+  const emit = (node, event) => {
+    if (!node) return;
+    send({
+      neat: "event",
+      event,
+      id: node.getAttribute("data-neat-id") || node.getAttribute("id") || "",
+      action: node.getAttribute("data-neat-action") || "",
+      name: node.getAttribute("data-neat-name") || node.getAttribute("name") || "",
+      value: valueOf(node),
+    });
+  };
+  const init = () => {
+    const root = document.getElementById("neat-root") || document.body;
+    root.addEventListener("click", (event) => {
+      const target = event.target && event.target.closest ? event.target.closest("[data-neat-event]") : null;
+      if (!target || !root.contains(target)) return;
+      if (target.hasAttribute("disabled")) return;
+      if (target.getAttribute("data-neat-webview-reload") !== null) {
+        const frame = target.closest(".neat-webview")?.querySelector("iframe");
+        if (frame) { const src = frame.getAttribute("src") || "about:blank"; frame.setAttribute("src", src); }
+        return;
+      }
+      if ((target.getAttribute("data-neat-event") || "").split(/\\s+/).includes("click")) {
+        emit(target, "click");
+        if (target.getAttribute("data-neat-action") === "close") {
+          try { window.close(); } catch (error) {}
+        }
+      }
+    });
+    root.addEventListener("input", (event) => {
+      const target = event.target;
+      if (target && (target.getAttribute("data-neat-event") || "").split(/\\s+/).includes("input")) emit(target, "input");
+    });
+    root.addEventListener("change", (event) => {
+      const target = event.target;
+      if (target && (target.getAttribute("data-neat-event") || "").split(/\\s+/).includes("change")) emit(target, "change");
+    });
+    const previous = window.nife && typeof window.nife.onmessage === "function" ? window.nife.onmessage : null;
+    const onMessage = (text) => {
+      let message;
+      try { message = JSON.parse(String(text)); } catch (error) { if (previous) previous(text); return; }
+      if (!message || typeof message !== "object") return;
+      const node = byId(message.id);
+      if (message.neat === "update") {
+        if (node) node.textContent = message.text == null ? "" : String(message.text);
+      } else if (message.neat === "value") {
+        if (node) {
+          if (typeof message.checked === "boolean" && "checked" in node) node.checked = message.checked;
+          if (typeof message.disabled === "boolean") node.disabled = message.disabled;
+          if (message.value !== undefined) node.value = String(message.value);
+        }
+      } else if (message.neat === "class") {
+        if (node && node.classList) {
+          const valid = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+          for (const name of Array.isArray(message.add) ? message.add : []) {
+            if (valid.test(String(name))) node.classList.add(String(name));
+          }
+          for (const name of Array.isArray(message.remove) ? message.remove : []) {
+            if (valid.test(String(name))) node.classList.remove(String(name));
+          }
+        }
+      } else if (message.neat === "visible") {
+        if (node) { if (message.visible === false) node.setAttribute("hidden", ""); else node.removeAttribute("hidden"); }
+      } else if (message.neat === "navigate") {
+        const target = node && node.tagName === "IFRAME"
+          ? node
+          : (node && typeof node.querySelector === "function" ? node.querySelector("iframe") : null);
+        if (target && typeof message.src === "string" && /^(https?:|data:|[A-Za-z0-9._/-]+$)/.test(message.src)) {
+          target.setAttribute("src", message.src);
+        }
+      } else if (previous) {
+        previous(text);
+      }
+    };
+    if (window.nife) window.nife.onmessage = onMessage;
+    document.querySelectorAll(".neat-webview-frame").forEach((frame) => {
+      frame.addEventListener("load", () => {
+        const shell = frame.closest(".neat-webview");
+        send({
+          neat: "webview",
+          event: "loaded",
+          id: shell ? (shell.getAttribute("data-neat-id") || "") : "",
+          src: frame.getAttribute("src") || "",
+        });
+      });
+    });
+    send({ neat: "ready", version: 1 });
+  };
+  window.neat = { version, send, emit: (type, id, value) => send({ neat: "event", event: type, id, action: "", name: "", value }) };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();`;
+
+  let keyCounter = 0;
+  const nextKey = () => `n${++keyCounter}`;
+  const esc = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  const unesc = (value) => String(value ?? "").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&apos;", "'").replaceAll("&amp;", "&");
+  const validName = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+  const validClass = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+  function makeNode(tag, attrs = {}, text = "", children = []) {
+    return { tag, attrs: { ...attrs }, text: String(text ?? ""), children, key: nextKey() };
+  }
+
+  function defaultElement(tag) {
+    switch (tag) {
+      case "heading": return makeNode("heading", { level: "1" }, "Heading");
+      case "text": return makeNode("text", {}, "Text");
+      case "label": return makeNode("label", {}, "Label");
+      case "card": return makeNode("card", {});
+      case "badge": return makeNode("badge", {}, "Badge");
+      case "button": return makeNode("button", { id: "button", action: "click", kind: "primary" }, "Button");
+      case "input": return makeNode("input", { name: "input", placeholder: "Enter text" }, "");
+      case "textarea": return makeNode("textarea", { name: "notes", placeholder: "Write something…", rows: "4" }, "");
+      case "checkbox": return makeNode("checkbox", { name: "checkbox", checked: "false" }, "Checkbox");
+      case "select": return makeNode("select", { name: "select" }, "", [makeNode("option", { value: "one" }, "One"), makeNode("option", { value: "two" }, "Two")]);
+      case "option": return makeNode("option", { value: "value" }, "Option");
+      case "slider": return makeNode("slider", { name: "slider", min: "0", max: "100", step: "1", value: "50" }, "");
+      case "progress": return makeNode("progress", { value: "50", max: "100" }, "");
+      case "image": return makeNode("image", { src: "assets/image.png", alt: "Image" }, "");
+      case "grid": return makeNode("grid", { cols: "2" });
+      case "webview": return makeNode("webview", { id: "webview", src: "https://example.com", title: "WebFrame", toolbar: "true" }, "");
+      default: return makeNode(tag);
+    }
+  }
+
+  function defaultRoot() {
+    const root = makeNode("ui", { title: "Neat App", name: "Neat App", width: "960", height: "640", theme: "auto" });
+    root.children = [
+      makeNode("col", { class: "app" }, "", [
+        makeNode("heading", { level: "1" }, "Neat UI"),
+        makeNode("text", { muted: "true" }, "Drag elements from the palette and style them with CSS."),
+        makeNode("row", {}, "", [
+          makeNode("button", { id: "run", action: "run", kind: "primary" }, "Run"),
+          makeNode("button", { action: "close", kind: "ghost" }, "Close"),
+        ]),
+        makeNode("webview", { id: "web", src: "https://example.com", title: "WebFrame", toolbar: "true" }, ""),
+      ]),
+    ];
+    return root;
+  }
+
+  function parseXml(xmlText) {
+    const source = String(xmlText ?? "");
+    let pos = 0;
+    function fail(message) { throw new Error(`XML: ${message} at offset ${pos}`); }
+    function decode(text) { return unesc(text); }
+    function skipMisc() {
+      for (;;) {
+        while (pos < source.length && /\s/.test(source[pos])) pos += 1;
+        if (source.startsWith("<!--", pos)) {
+          const end = source.indexOf("-->", pos + 4);
+          if (end < 0) fail("unterminated comment");
+          pos = end + 3;
+        } else if (source.startsWith("<?", pos)) {
+          const end = source.indexOf("?>", pos + 2);
+          if (end < 0) fail("unterminated processing instruction");
+          pos = end + 2;
+        } else if (source.startsWith("<!DOCTYPE", pos) || source.startsWith("<!doctype", pos)) {
+          const end = source.indexOf(">", pos);
+          if (end < 0) fail("unterminated declaration");
+          pos = end + 1;
+        } else break;
+      }
+    }
+    function readName() {
+      const match = /^[A-Za-z_][A-Za-z0-9_.:-]*/.exec(source.slice(pos));
+      if (!match) fail("expected name");
+      pos += match[0].length;
+      return match[0];
+    }
+    function parseElement() {
+      if (source[pos] !== "<") fail("expected '<'");
+      pos += 1;
+      const tag = readName();
+      const attrs = {};
+      while (pos < source.length) {
+        while (pos < source.length && /\s/.test(source[pos])) pos += 1;
+        if (source.startsWith("/>", pos)) { pos += 2; return makeNode(tag, attrs); }
+        if (source[pos] === ">") { pos += 1; break; }
+        const name = readName();
+        while (pos < source.length && /\s/.test(source[pos])) pos += 1;
+        if (source[pos] !== "=") fail(`expected '=' after ${name}`);
+        pos += 1;
+        while (pos < source.length && /\s/.test(source[pos])) pos += 1;
+        const quote = source[pos];
+        if (quote !== '"' && quote !== "'") fail("expected quoted attribute");
+        pos += 1;
+        const end = source.indexOf(quote, pos);
+        if (end < 0) fail("unterminated attribute");
+        const value = decode(source.slice(pos, end));
+        if (Object.hasOwn(attrs, name)) fail(`duplicate attribute ${name}`);
+        attrs[name] = value;
+        pos = end + 1;
+      }
+      const children = [];
+      let text = "";
+      while (pos < source.length) {
+        if (source.startsWith("</", pos)) {
+          pos += 2;
+          const closeTag = readName();
+          while (pos < source.length && /\s/.test(source[pos])) pos += 1;
+          if (source[pos] !== ">") fail("expected '>'");
+          pos += 1;
+          if (closeTag !== tag) fail(`mismatched </${closeTag}> for <${tag}>`);
+          return makeNode(tag, attrs, text, children);
+        }
+        if (source.startsWith("<!--", pos)) {
+          const end = source.indexOf("-->", pos + 4);
+          if (end < 0) fail("unterminated comment");
+          pos = end + 3;
+          continue;
+        }
+        if (source[pos] === "<") { children.push(parseElement()); continue; }
+        const next = source.indexOf("<", pos);
+        const chunk = next < 0 ? source.slice(pos) : source.slice(pos, next);
+        pos = next < 0 ? source.length : next;
+        text += decode(chunk);
+      }
+      fail(`unterminated <${tag}>`);
+    }
+    skipMisc();
+    const root = parseElement();
+    skipMisc();
+    if (pos !== source.length) fail("trailing content");
+    if (root.tag !== "ui") throw new Error("XML: root element must be <ui>");
+    return root;
+  }
+
+  function serializeXml(node, indent = 0) {
+    const pad = "  ".repeat(indent);
+    const attrs = Object.entries(node.attrs || {})
+      .filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([name, value]) => ` ${name}="${esc(value)}"`).join("");
+    const tag = node.tag === "webframe" ? "webview" : node.tag;
+    if (VOID_TAGS.has(tag) && tag !== "progress" && !node.children.length && !String(node.text || "").trim()) {
+      return `${pad}<${tag}${attrs} />`;
+    }
+    if (TEXT_TAGS.has(tag) && !node.children.length) {
+      return `${pad}<${tag}${attrs}>${esc(node.text || "")}</${tag}>`;
+    }
+    if (!node.children.length) return `${pad}<${tag}${attrs} />`;
+    const lines = node.children.map((child) => serializeXml(child, indent + 1)).join("\n");
+    return `${pad}<${tag}${attrs}>\n${lines}\n${pad}</${tag}>`;
+  }
+
+  function classTokens(value) {
+    const out = [];
+    for (const token of String(value || "").split(/\s+/)) {
+      if (!token) continue;
+      if (!validClass.test(token)) throw new Error(`invalid CSS class '${token}'`);
+      if (!out.includes(token)) out.push(token);
+    }
+    return out;
+  }
+  function parseBoolAttr(value, name) {
+    if (value === undefined || value === null) return false;
+    const low = String(value).trim().toLowerCase();
+    if (["true", "1", "yes", "on", ""].includes(low)) return true;
+    if (["false", "0", "no", "off"].includes(low)) return false;
+    throw new Error(`attribute '${name}' must be true or false`);
+  }
+  function parseIntAttr(value, name, lo, hi, fallback) {
+    if (value === undefined || value === null) return fallback;
+    const text = String(value).trim();
+    if (!/^[+-]?\d+$/.test(text)) throw new Error(`attribute '${name}' must be an integer`);
+    const number = Number.parseInt(text, 10);
+    if (number < lo || number > hi) throw new Error(`attribute '${name}' must be between ${lo} and ${hi}`);
+    return number;
+  }
+  function validateAttrs(tag, attrs, allowed) {
+    const unknown = Object.keys(attrs).filter((name) => !allowed.has(name));
+    if (unknown.length) throw new Error(`unsupported <${tag}> attribute(s): ${unknown.sort().join(", ")}`);
+  }
+  function safeAsset(value, label, allowUrl = false) {
+    if (value === undefined || value === null) return "";
+    const text = String(value).trim();
+    if (!text) return "";
+    if (allowUrl && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(text)) {
+      if (!/^https?:\/\//i.test(text)) throw new Error(`attribute '${label}' only allows http(s) URLs or local paths`);
+      return text;
+    }
+    if (text.includes("\\") || text.startsWith("/") || text.split("/").includes("..") || /[\x00-\x1f\x7f]/.test(text) || !ASSET_RE.test(text)) {
+      throw new Error(`unsafe or invalid path in attribute '${label}'`);
+    }
+    return text;
+  }
+
+  function renderElement(node, seenIds, counter) {
+    const originalTag = node.tag;
+    const tag = originalTag === "webframe" ? "webview" : originalTag;
+    if (tag === "option") throw new Error("<option> is only valid inside <select>");
+    if (!ALLOWED_TAGS.has(originalTag) || originalTag === "ui") throw new Error(`unsupported element <${originalTag}>`);
+    const attrs = node.attrs || {};
+    if (Object.hasOwn(attrs, "style")) throw new Error("style attributes are not supported; use CSS");
+    validateAttrs(originalTag, attrs, ALLOWED_ATTRS[tag] || ALLOWED_ATTRS.webview);
+    let id = "";
+    if (attrs.id !== undefined && attrs.id !== "") {
+      id = String(attrs.id);
+      if (!validName.test(id)) throw new Error(`invalid id '${id}'`);
+      if (seenIds.has(id)) throw new Error(`duplicate id '${id}'`);
+      seenIds.add(id);
+    }
+    const eventId = id || `neat-${++counter.value}`;
+    const children = node.children || [];
+    const rawText = String(node.text || "");
+    const text = rawText.trim();
+    const classes = [`neat-${tag}`, ...classTokens(attrs.class)];
+    const common = (extraClasses = [], more = {}) => {
+      const all = [...classes];
+      for (const name of extraClasses) if (!all.includes(name)) all.push(name);
+      const parts = [`data-neat-id="${esc(eventId)}"`, `class="${esc(all.join(" "))}"`];
+      if (id) parts.push(`id="${esc(id)}"`);
+      for (const [key, value] of Object.entries(more)) {
+        if (value !== undefined && value !== null && value !== false) parts.push(`${key}="${esc(value)}"`);
+      }
+      if (attrs["aria-label"] !== undefined && !Object.hasOwn(more, "aria-label")) {
+        parts.push(`aria-label="${esc(attrs["aria-label"])}"`);
+      }
+      return parts.join(" ");
+    };
+    const plainText = () => esc(text);
+    const renderChildren = () => children.map((child) => renderElement(child, seenIds, counter)).join("\n");
+
+    if (["row", "col", "panel", "card", "scroll"].includes(tag)) {
+      if (text) throw new Error(`<${tag}> cannot contain loose text`);
+      return `<div ${common()}>${renderChildren()}</div>`;
+    }
+    if (tag === "grid") {
+      if (text) throw new Error("<grid> cannot contain loose text");
+      const cols = parseIntAttr(attrs.cols, "cols", 1, 8, 2);
+      return `<div ${common([], { "data-cols": cols })}>${renderChildren()}</div>`;
+    }
+    if (tag === "spacer") {
+      if (children.length || text) throw new Error("<spacer> cannot have content");
+      return `<div ${common()}></div>`;
+    }
+    if (tag === "divider") {
+      if (children.length || text) throw new Error("<divider> cannot have content");
+      return `<hr ${common()}>`;
+    }
+    if (["text", "label", "heading", "badge", "button"].includes(tag)) {
+      if (children.length) throw new Error(`<${tag}> cannot contain child elements`);
+      if (tag === "button") {
+        const action = attrs.action !== undefined ? String(attrs.action) : "click";
+        if (!/^[A-Za-z0-9_.:-]*$/.test(action)) throw new Error("invalid button action");
+        const kind = String(attrs.kind ?? "").trim().toLowerCase();
+        const extra = [];
+        if (kind) {
+          if (!["primary", "secondary", "ghost", "danger"].includes(kind)) throw new Error("button kind must be primary, secondary, ghost, or danger");
+          extra.push(`neat-button-${kind}`);
+        }
+        const disabled = parseBoolAttr(attrs.disabled, "disabled");
+        return `<button ${common(extra, { type: "button", "data-neat-event": "click", "data-neat-action": action, disabled: disabled ? "disabled" : undefined })}>${plainText()}</button>`;
+      }
+      if (tag === "heading") {
+        const level = parseIntAttr(attrs.level, "level", 1, 6, 2);
+        return `<h${level} ${common(level !== 2 ? [`neat-heading-${level}`] : [])}>${plainText()}</h${level}>`;
+      }
+      const muted = parseBoolAttr(attrs.muted, "muted");
+      const htmlTag = tag === "label" ? "label" : "span";
+      return `<${htmlTag} ${common(muted ? ["neat-muted"] : [])}>${plainText()}</${htmlTag}>`;
+    }
+    if (tag === "input") {
+      if (children.length) throw new Error("<input> cannot contain child elements");
+      validateAttrs("input", attrs, new Set(["id", "class", "type", "name", "value", "placeholder", "min", "max", "step", "disabled", "readonly", "required", "events", "aria-label"]));
+      const type = String(attrs.type ?? "text").trim().toLowerCase();
+      if (!["text", "password", "email", "number", "search", "url", "tel"].includes(type)) throw new Error("unsupported input type");
+      return `<input ${common([], {
+        type,
+        name: attrs.name,
+        value: attrs.value,
+        placeholder: attrs.placeholder,
+        min: attrs.min,
+        max: attrs.max,
+        step: attrs.step,
+        "data-neat-event": attrs.events !== undefined ? attrs.events : "input change",
+        "data-neat-name": attrs.name,
+        disabled: parseBoolAttr(attrs.disabled, "disabled") ? "disabled" : undefined,
+        readonly: parseBoolAttr(attrs.readonly, "readonly") ? "readonly" : undefined,
+        required: parseBoolAttr(attrs.required, "required") ? "required" : undefined,
+      })}>`;
+    }
+    if (tag === "textarea") {
+      if (children.length) throw new Error("<textarea> cannot contain child elements");
+      validateAttrs("textarea", attrs, new Set(["id", "class", "name", "placeholder", "rows", "cols", "disabled", "readonly", "events", "aria-label", "value"]));
+      const value = attrs.value !== undefined ? String(attrs.value) : rawText;
+      return `<textarea ${common(["neat-textarea"], {
+        name: attrs.name,
+        placeholder: attrs.placeholder,
+        rows: attrs.rows,
+        cols: attrs.cols,
+        "data-neat-event": attrs.events !== undefined ? attrs.events : "input change",
+        "data-neat-name": attrs.name,
+        disabled: parseBoolAttr(attrs.disabled, "disabled") ? "disabled" : undefined,
+        readonly: parseBoolAttr(attrs.readonly, "readonly") ? "readonly" : undefined,
+      })}>${esc(value)}</textarea>`;
+    }
+    if (tag === "checkbox") {
+      if (children.length) throw new Error("<checkbox> cannot contain child elements");
+      validateAttrs("checkbox", attrs, new Set(["id", "class", "name", "value", "checked", "disabled", "events", "aria-label"]));
+      const more = {
+        id: id || undefined,
+        type: "checkbox",
+        name: attrs.name,
+        value: attrs.value !== undefined ? attrs.value : "on",
+        checked: parseBoolAttr(attrs.checked, "checked") ? "checked" : undefined,
+        disabled: parseBoolAttr(attrs.disabled, "disabled") ? "disabled" : undefined,
+        "data-neat-event": attrs.events !== undefined ? attrs.events : "change",
+        "data-neat-name": attrs.name,
+        "aria-label": attrs["aria-label"],
+      };
+      const inner = Object.entries(more)
+        .filter(([, value]) => value !== undefined && value !== null && value !== false)
+        .map(([key, value]) => `${key}="${esc(value)}"`).join(" ");
+      return `<label class="neat-check"><input data-neat-id="${esc(eventId)}" class="neat-input" ${inner}><span>${plainText()}</span></label>`;
+    }
+    if (tag === "select") {
+      if (text) throw new Error("<select> cannot contain loose text");
+      validateAttrs("select", attrs, new Set(["id", "class", "name", "disabled", "events", "aria-label"]));
+      const options = children.map((child) => {
+        if (child.tag !== "option") throw new Error("<select> only accepts <option> children");
+        if ((child.children || []).length) throw new Error("<option> cannot contain child elements");
+        const childAttrs = child.attrs || {};
+        if (Object.hasOwn(childAttrs, "style")) throw new Error("style attributes are not supported; use CSS");
+        validateAttrs("option", childAttrs, ALLOWED_ATTRS.option);
+        const childText = String(child.text || "").trim();
+        const value = childAttrs.value !== undefined ? childAttrs.value : childText;
+        const selected = parseBoolAttr(childAttrs.selected, "selected") ? " selected" : "";
+        return `<option value="${esc(value)}"${selected}>${esc(childText)}</option>`;
+      }).join("");
+      return `<select ${common(["neat-select"], {
+        name: attrs.name,
+        disabled: parseBoolAttr(attrs.disabled, "disabled") ? "disabled" : undefined,
+        "data-neat-event": attrs.events !== undefined ? attrs.events : "change",
+        "data-neat-name": attrs.name,
+      })}>${options}</select>`;
+    }
+    if (tag === "slider") {
+      if (children.length) throw new Error("<slider> cannot contain child elements");
+      validateAttrs("slider", attrs, new Set(["id", "class", "name", "min", "max", "step", "value", "events", "aria-label"]));
+      const min = attrs.min !== undefined ? attrs.min : "0";
+      return `<input ${common(["neat-range"], {
+        type: "range",
+        name: attrs.name,
+        min,
+        max: attrs.max !== undefined ? attrs.max : "100",
+        step: attrs.step !== undefined ? attrs.step : "1",
+        value: attrs.value !== undefined ? attrs.value : min,
+        "data-neat-event": attrs.events !== undefined ? attrs.events : "input change",
+        "data-neat-name": attrs.name,
+      })}>`;
+    }
+    if (tag === "progress") {
+      if (children.length || text) throw new Error("<progress> cannot have content");
+      return `<progress ${common([], {
+        value: attrs.value !== undefined ? attrs.value : "0",
+        max: attrs.max !== undefined ? attrs.max : "100",
+      })}></progress>`;
+    }
+    if (tag === "image") {
+      if (children.length) throw new Error("<image> cannot contain child elements");
+      const src = safeAsset(attrs.src, "src", false);
+      if (!src) throw new Error("<image> requires src");
+      return `<img ${common([], { src, alt: attrs.alt !== undefined ? attrs.alt : "" })}>`;
+    }
+    if (tag === "webview") {
+      if (children.length) throw new Error("<webview> cannot contain child elements");
+      validateAttrs(originalTag, attrs, new Set(["id", "class", "src", "title", "toolbar", "sandbox", "aria-label"]));
+      const rawSrc = attrs.src !== undefined ? String(attrs.src) : "";
+      let src = "";
+      if (rawSrc.trim()) {
+        const trimmed = rawSrc.trim();
+        if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(trimmed)) {
+          if (!/^https?:\/\//i.test(trimmed)) throw new Error("webview src only allows http(s) URLs or local asset paths");
+          src = trimmed;
+        } else {
+          src = safeAsset(trimmed, "src", false);
+        }
+      }
+      const titleText = attrs.title !== undefined ? String(attrs.title) : "";
+      const toolbar = parseBoolAttr(attrs.toolbar, "toolbar");
+      const allowedSandbox = new Set(["allow-scripts", "allow-forms", "allow-same-origin", "allow-popups", "allow-popups-to-escape-sandbox", "allow-modals", "allow-downloads"]);
+      const tokens = String(attrs.sandbox ?? "allow-scripts allow-forms allow-same-origin allow-popups").split(/\s+/).filter(Boolean);
+      const bad = tokens.filter((token) => !allowedSandbox.has(token));
+      if (bad.length) throw new Error(`unsupported webview sandbox token(s): ${bad.join(", ")}`);
+      const frameName = `neat-frame-${eventId.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+      const bar = (toolbar || titleText)
+        ? `<div class="neat-webview-bar"><span class="neat-webview-title">${esc(titleText || src)}</span><button type="button" class="neat-webview-reload" data-neat-webview-reload aria-label="Reload webview">Reload</button></div>`
+        : "";
+      const iframe = `<iframe class="neat-webview-frame" name="${esc(frameName)}" src="${esc(src)}" title="${esc(titleText || "WebFrame")}" sandbox="${esc(tokens.join(" "))}" loading="eager" referrerpolicy="no-referrer"></iframe>`;
+      return `<div ${common()}>${bar}${iframe}</div>`;
+    }
+    throw new Error(`unsupported element <${originalTag}>`);
+  }
+
+  function compileUi(root, cssText = "", overrides = {}) {
+    if (!root || root.tag !== "ui") throw new Error("root element must be <ui>");
+    const css = String(cssText || "");
+    if (BAD_CSS.test(css)) throw new Error("CSS uses a forbidden construct (@import, javascript:, expression(), or </style)");
+    if (REMOTE_CSS_URL.test(css)) throw new Error("CSS cannot load remote url() resources");
+    const attrs = root.attrs || {};
+    if (Object.hasOwn(attrs, "style")) throw new Error("style attributes are not supported; use CSS");
+    const allowedRoot = new Set(["title", "name", "width", "height", "theme", "class"]);
+    const unknownRoot = Object.keys(attrs).filter((name) => !allowedRoot.has(name));
+    if (unknownRoot.length) throw new Error(`unsupported <ui> attribute(s): ${unknownRoot.sort().join(", ")}`);
+    const title = String(overrides.title ?? attrs.title ?? "Neat App");
+    const name = String(overrides.name ?? attrs.name ?? title);
+    const width = parseIntAttr(overrides.width ?? attrs.width, "width", 1, 16384, 960);
+    const height = parseIntAttr(overrides.height ?? attrs.height, "height", 1, 16384, 640);
+    if (!title.trim() || new TextEncoder().encode(title).length > 64) throw new Error("title must be 1..64 UTF-8 bytes");
+    const theme = String(attrs.theme ?? "auto").trim().toLowerCase();
+    if (!["auto", "dark", "light"].includes(theme)) throw new Error("theme must be auto, dark, or light");
+    if (String(root.text || "").trim()) throw new Error("<ui> cannot contain loose text");
+    const seen = new Set();
+    const counter = { value: 0 };
+    const body = (root.children || []).map((child) => renderElement(child, seen, counter)).join("\n");
+    const rootClass = `neat-root${theme !== "auto" ? ` neat-theme-${theme}` : ""}${classTokens(attrs.class).length ? ` ${classTokens(attrs.class).join(" ")}` : ""}`;
+    const html = `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n<link rel="stylesheet" href="app.css">\n<script src="app.js" defer></script>\n</head>\n<body>\n<main id="neat-root" class="${esc(rootClass)}">\n${body}\n</main>\n</body>\n</html>\n`;
+    const finalCss = `${BASE_CSS.trimEnd()}\n\n/* app.ui.css */\n${css.trimEnd()}\n`;
+    return { manifest: { name, entry: "index.html", width, height }, html, css: finalCss, js: RUNTIME_JS, frames: '{"frames":true}\n', title };
+  }
+
+  const crcTable = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i += 1) {
+      let c = i;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  function align16(value) { return (value + 15) & ~15; }
+  function packBytes(entries) {
+    const enc = new TextEncoder();
+    const mime = { ".html": 1, ".css": 2, ".js": 3, ".json": 4, ".svg": 5, ".png": 6, ".jpg": 7, ".jpeg": 7 };
+    const files = entries.map((entry) => {
+      const path = entry.path.replace(/^\/+/, "");
+      const ext = path.includes(".") ? path.slice(path.lastIndexOf(".")) : "";
+      if (!mime[ext]) throw new Error(`unsupported pack asset extension: ${path}`);
+      const data = typeof entry.data === "string" ? enc.encode(entry.data) : entry.data;
+      return { path, data, mime: mime[ext], crc: crc32(data) };
+    }).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    const entryIndex = files.findIndex((file) => file.path === "index.html");
+    if (entryIndex < 0) throw new Error("pack requires index.html");
+    const dirSize = files.reduce((sum, file) => sum + 20 + enc.encode(file.path).length, 0);
+    const payloadOffset = align16(32 + dirSize);
+    let cursor = payloadOffset;
+    for (let i = 0; i < files.length; i += 1) {
+      files[i].offset = cursor;
+      cursor += files[i].data.length;
+      if (i + 1 < files.length) cursor = align16(cursor);
+    }
+    const total = cursor;
+    const out = new Uint8Array(total);
+    const view = new DataView(out.buffer);
+    out.set([0x4e, 0x57, 0x50, 0x4b], 0);
+    view.setUint16(4, 1, true); view.setUint16(6, 0, true);
+    view.setUint32(8, files.length, true); view.setUint32(12, entryIndex, true);
+    view.setBigUint64(16, BigInt(total), true); view.setUint32(24, payloadOffset, true); view.setUint32(28, 0, true);
+    let dir = 32;
+    for (const file of files) {
+      const pathBytes = enc.encode(file.path);
+      view.setUint16(dir, pathBytes.length, true); out[dir + 2] = file.mime; out[dir + 3] = 0;
+      view.setUint32(dir + 4, file.offset, true); view.setUint32(dir + 8, file.data.length, true);
+      view.setUint32(dir + 12, file.crc, true); view.setUint32(dir + 16, 0, true);
+      out.set(pathBytes, dir + 20); dir += 20 + pathBytes.length;
+    }
+    for (const file of files) out.set(file.data, file.offset);
+    return out;
+  }
+
+  const EDITOR_CSS = `
+.neat-editor { display:flex; flex-direction:column; height:100%; min-height:0; color:var(--app-fg, var(--vscode-foreground, #e6e6e6)); font-family:var(--font-ui, system-ui, sans-serif); font-size:13px; }
+.neat-editor button, .neat-editor input, .neat-editor textarea, .neat-editor select { font:inherit; color:inherit; }
+.neat-editor-header { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--app-border, #333); flex-wrap:wrap; }
+.neat-editor-header strong { margin-right:auto; }
+.neat-editor-btn { border:1px solid var(--app-border, #444); background:var(--app-surface-2, rgba(255,255,255,.06)); border-radius:6px; padding:5px 10px; cursor:pointer; }
+.neat-editor-btn:hover { border-color:var(--app-accent, #6b9bff); }
+.neat-editor-btn-primary { background:var(--app-accent, #2f6feb); border-color:var(--app-accent, #2f6feb); color:#fff; }
+.neat-editor-status { padding:4px 12px; color:var(--app-muted, #9aa7b5); min-height:22px; }
+.neat-editor-body { display:grid; grid-template-columns:180px minmax(0,1fr) 280px; gap:0; flex:1; min-height:0; }
+.neat-editor-palette, .neat-editor-inspector { overflow:auto; padding:8px; border-right:1px solid var(--app-border, #333); display:flex; flex-direction:column; gap:8px; }
+.neat-editor-inspector { border-right:0; border-left:1px solid var(--app-border, #333); }
+.neat-editor-group { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--app-muted, #9aa7b5); margin-top:6px; }
+.neat-editor-palette-item { border:1px solid var(--app-border, #444); border-radius:6px; padding:6px 8px; background:var(--app-surface, rgba(255,255,255,.03)); cursor:grab; display:flex; justify-content:space-between; gap:6px; }
+.neat-editor-palette-item[data-tag="webview"] { border-color:var(--app-accent, #6b9bff); }
+.neat-editor-center { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.neat-editor-tree { overflow:auto; padding:8px; flex:1; min-height:0; }
+.neat-editor-preview { width:100%; height:220px; border:0; border-top:1px solid var(--app-border, #333); background:#fff; }
+.neat-editor-node { border:1px solid var(--app-border, #3a3a3a); border-radius:6px; margin:4px 0; padding:5px 6px 5px 10px; background:var(--app-surface, rgba(255,255,255,.03)); cursor:pointer; }
+.neat-editor-node.selected { border-color:var(--app-accent, #6b9bff); box-shadow:0 0 0 1px var(--app-accent, #6b9bff); }
+.neat-editor-node-head { display:flex; align-items:center; gap:6px; }
+.neat-editor-node-tag { font-weight:600; }
+.neat-editor-node-meta { color:var(--app-muted, #9aa7b5); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.neat-editor-children { margin-left:12px; padding-left:8px; border-left:1px dashed var(--app-border, #444); }
+.neat-editor-drop { border:1px dashed transparent; border-radius:4px; min-height:8px; margin:2px 0; text-align:center; font-size:10px; color:transparent; }
+.neat-editor-drop.dragover, .neat-editor-tree.dragover, .neat-editor-drop-inside.dragover { border-color:var(--app-accent, #6b9bff); background:rgba(47,111,235,.12); color:var(--app-muted, #9aa7b5); min-height:20px; }
+.neat-editor-field { display:flex; flex-direction:column; gap:3px; margin-bottom:6px; }
+.neat-editor-field label { font-size:11px; color:var(--app-muted, #9aa7b5); }
+.neat-editor-field input, .neat-editor-field textarea, .neat-editor-field select { width:100%; box-sizing:border-box; border:1px solid var(--app-border, #444); border-radius:5px; background:var(--app-input-bg, rgba(0,0,0,.18)); padding:4px 6px; }
+.neat-editor-css { min-height:120px; font-family:var(--font-code, monospace); }
+.neat-editor-actions { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+@media (max-width:900px) { .neat-editor-body { grid-template-columns:1fr; overflow:auto; } .neat-editor-palette { max-height:150px; } }
+`;
+
+  function normalizeProjectPath(value) {
+    const raw = String(value ?? "").trim().replaceAll("\\", "/").replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
+    if (raw === "." || raw === "") return "";
+    const parts = raw.split("/").filter(Boolean);
+    if (parts.some((part) => part === "." || part === "..")) throw new Error("Project folder must stay inside the workspace.");
+    if (/[\x00-\x1f\x7f]/.test(raw)) throw new Error("Project folder contains invalid characters.");
+    return parts.join("/");
+  }
+
+  function createController(api, options = {}) {
+    const doc = options.document || (typeof document !== "undefined" ? document : null);
+    const state = {
+      root: defaultRoot(),
+      selected: null,
+      css: ".app { gap: 16px; }\nbutton { min-width: 96px; }\n",
+      projectPath: normalizeProjectPath(options.projectPath || ""),
+      status: "Ready — drag elements from the palette.",
+      preview: true,
+      dragging: null,
+      disposed: false,
+      roots: new Set(),
+    };
+    state.selected = state.root.children[0]?.children?.[0] || state.root;
+    const styleRemove = [];
+    if (api?.ui?.addStyles) {
+      try { const off = api.ui.addStyles(EDITOR_CSS); if (typeof off === "function") styleRemove.push(off); } catch {}
+    }
+    function projectPrefix() { return state.projectPath ? `${state.projectPath}/` : ""; }
+    function findNode(key, node = state.root) {
+      if (node.key === key) return { node, parent: null, index: -1 };
+      for (let i = 0; i < (node.children || []).length; i += 1) {
+        const child = node.children[i];
+        if (child.key === key) return { node: child, parent: node, index: i };
+        const hit = findNode(key, child);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    function containsNode(node, key) {
+      if (node.key === key) return true;
+      return (node.children || []).some((child) => containsNode(child, key));
+    }
+    function selectedContainer() {
+      const hit = state.selected ? findNode(state.selected) : null;
+      let node = hit?.node || state.root;
+      if (CONTAINERS.has(node.tag) || node.tag === "ui") return node;
+      while (hit && node && node.tag && !CONTAINERS.has(node.tag) && node !== state.root) {
+        const parentHit = findNode(node.key);
+        node = parentHit?.parent || state.root;
+        if (CONTAINERS.has(node.tag) || node.tag === "ui") return node;
+      }
+      return state.root;
+    }
+    function select(key) { if (findNode(key)) state.selected = key; }
+    function addElement(tag, parentKey = null, index = null) {
+      if (!ALLOWED_TAGS.has(tag) || tag === "ui" || tag === "option") throw new Error(`unsupported element <${tag}>`);
+      const parentHit = parentKey ? findNode(parentKey) : { node: selectedContainer() };
+      const parent = parentHit?.node || selectedContainer();
+      if (!(CONTAINERS.has(parent.tag) || parent.tag === "ui")) throw new Error(`<${parent.tag}> cannot contain elements`);
+      const node = defaultElement(tag);
+      const at = index === null || index === undefined ? parent.children.length : Math.max(0, Math.min(parent.children.length, index));
+      parent.children.splice(at, 0, node);
+      state.selected = node.key;
+      state.status = `Added <${tag}>.`;
+      return node;
+    }
+    function moveElement(key, parentKey, index = null) {
+      const source = findNode(key);
+      if (!source || source.node === state.root) return false;
+      const parentHit = parentKey ? findNode(parentKey) : { node: state.root };
+      const parent = parentHit?.node;
+      if (!parent || !(CONTAINERS.has(parent.tag) || parent.tag === "ui")) return false;
+      if (containsNode(source.node, parent.key)) return false;
+      source.parent.children.splice(source.index, 1);
+      let at = index === null || index === undefined ? parent.children.length : Math.max(0, Math.min(parent.children.length, index));
+      if (source.parent === parent && source.index < at) at -= 1;
+      parent.children.splice(at, 0, source.node);
+      state.selected = source.node.key;
+      state.status = `Moved <${source.node.tag}>.`;
+      return true;
+    }
+    function removeElement(key) {
+      const source = findNode(key);
+      if (!source || source.node === state.root) return false;
+      source.parent.children.splice(source.index, 1);
+      state.selected = source.parent.key;
+      state.status = `Removed <${source.node.tag}>.`;
+      return true;
+    }
+    function duplicateElement(key) {
+      const hit = findNode(key);
+      if (!hit || hit.node === state.root) return null;
+      const clone = (original) => {
+        const copy = makeNode(original.tag, original.attrs, original.text);
+        if (copy.attrs.id) delete copy.attrs.id;
+        copy.children = (original.children || []).map(clone);
+        return copy;
+      };
+      const copy = clone(hit.node);
+      hit.parent.children.splice(hit.index + 1, 0, copy);
+      state.selected = copy.key;
+      return copy;
+    }
+    function moveElementBy(key, delta) {
+      const source = findNode(key);
+      if (!source || !source.parent) return false;
+      const target = source.index + delta;
+      if (target < 0 || target >= source.parent.children.length) return false;
+      source.parent.children.splice(source.index, 1);
+      source.parent.children.splice(target, 0, source.node);
+      state.selected = source.node.key;
+      state.status = `Moved <${source.node.tag}>.`;
+      return true;
+    }
+    function selectedNode() { return state.selected ? findNode(state.selected)?.node || null : null; }
+    function updateAttr(name, value) {
+      const node = selectedNode();
+      if (!node) return;
+      if (name === "style") throw new Error("inline style attributes are not supported; use CSS");
+      if (value === undefined || value === null || value === "") delete node.attrs[name];
+      else node.attrs[name] = String(value);
+      if (name === "id") state.selected = node.key;
+      state.status = `Updated <${node.tag}>.`;
+    }
+    function updateText(text) {
+      const node = selectedNode();
+      if (node) node.text = String(text ?? "");
+    }
+    function updateCss(text) { state.css = String(text ?? ""); }
+    function setProjectPath(path) { state.projectPath = normalizeProjectPath(path); }
+    function xml() { return `${serializeXml(state.root)}\n`; }
+    function generated() { return compileUi(state.root, state.css); }
+    function mainSource() {
+      const meta = generated().manifest;
+      const pack = `${projectPrefix()}app.nwap`;
+      const title = String(meta.name || meta.title || "Neat App").replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+      return `using std;\nusing Neat;\n\npublic i32 Main() {\n    mut str pack = Args.Get(0);\n    if (Str.Length(pack) == 0) { pack = "${pack}"; }\n    return Neat.Run("${title}", ${meta.width}, ${meta.height}, pack);\n}\n`;
+    }
+    async function writeText(path, content, overwrite = true) {
+      if (!api?.files) throw new Error("Workspace files are unavailable.");
+      if (api.files.exists && await api.files.exists(path)) {
+        if (!overwrite) return false;
+        await api.files.write(path, content);
+      } else if (api.files.create) {
+        await api.files.create(path, content);
+      } else {
+        await api.files.write(path, content);
+      }
+      return true;
+    }
+    async function ensureDir(path) {
+      if (!path) return;
+      if (api.files.exists && await api.files.exists(path)) return;
+      if (api.files.createDirectory) await api.files.createDirectory(path);
+    }
+    async function save(options = {}) {
+      let built;
+      try { built = generated(); } catch (error) { state.status = error.message; throw error; }
+      const p = projectPrefix();
+      const rootDir = p.slice(0, -1);
+      await ensureDir(rootDir);
+      await ensureDir(`${p}src`);
+      await ensureDir(`${p}ui`);
+      await ensureDir(`${p}ui/web`);
+      const files = [
+        [`${p}src/app.ui.xml`, `${xml()}`],
+        [`${p}src/app.ui.css`, state.css],
+        [`${p}ui/webframe.json`, `${JSON.stringify(built.manifest, null, 2)}\n`],
+        [`${p}ui/web/index.html`, built.html],
+        [`${p}ui/web/app.css`, built.css],
+        [`${p}ui/web/app.js`, built.js],
+        [`${p}ui/web/neat-frames.json`, built.frames],
+      ];
+      for (const [path, content] of files) await writeText(path, content);
+      const packed = packBytes([
+        { path: "index.html", data: built.html },
+        { path: "app.css", data: built.css },
+        { path: "app.js", data: built.js },
+        { path: "neat-frames.json", data: built.frames },
+      ]);
+      const packPath = `${p}app.nwap`;
+      if (api.files.writeBytes) await api.files.writeBytes(packPath, packed);
+      else await writeText(packPath, Array.from(packed).join(","));
+      if (options.createApp) {
+        await writeText(`${p}src/main.nife`, mainSource(), true);
+        await writeText(`${p}README.md`, `# ${built.manifest.name}\n\nNeat UI app generated with Arc Nife.\n\n- Edit \`src/app.ui.xml\` and \`src/app.ui.css\` in the Nife UI Editor.\n- Build the Nife host with **Nife: Build Active File** and run it with **Nife: Run Active File**.\n- The editor writes \`app.nwap\` and generated \`ui/web/\` assets.\n`, false);
+      }
+      try { if (typeof api?.files?.refresh === "function") await api.files.refresh(); } catch {}
+      if (options.createApp) {
+        const mainPath = `${p}src/main.nife`;
+        try {
+          if (typeof api?.editor?.open === "function") await api.editor.open(mainPath);
+          else if (typeof api?.files?.open === "function") await api.files.open(mainPath);
+        } catch {}
+      }
+      state.status = options.createApp ? `Created ${p || "workspace"} app (${files.length + 3} files including app.nwap).` : `Saved ${p}src/app.ui.xml, ${p}src/app.ui.css, and ${p}app.nwap.`;
+      return { packPath, files: files.map(([path]) => path), built };
+    }
+    async function load() {
+      const p = projectPrefix();
+      try {
+        if (!api?.files?.exists || !(await api.files.exists(`${p}src/app.ui.xml`))) return false;
+        const text = await api.files.read(`${p}src/app.ui.xml`);
+        state.root = parseXml(text);
+        state.selected = state.root;
+        if (await api.files.exists(`${p}src/app.ui.css`)) state.css = await api.files.read(`${p}src/app.ui.css`);
+        state.status = `Loaded ${p}src/app.ui.xml.`;
+        return true;
+      } catch (error) {
+        state.status = error.message;
+        return false;
+      }
+    }
+    function newDocument() {
+      state.root = defaultRoot();
+      state.selected = state.root.children[0]?.children?.[0]?.key || state.root.key;
+      state.css = ".app { gap: 16px; }\n";
+      state.status = "New UI document.";
+      renderAll();
+    }
+    function previewHtml() {
+      try {
+        const built = compileUi(state.root, state.css);
+        return built.html.replace('<link rel="stylesheet" href="app.css">', `<style>${built.css.replaceAll("</style", "")}</style>`).replace('<script src="app.js" defer></script>', "");
+      } catch (error) { return `<pre style="padding:12px;color:#b00">${esc(error.message)}</pre>`; }
+    }
+
+    let host = null;
+    function el(tag, attrs = {}, text = "") {
+      const node = doc.createElement(tag);
+      for (const [name, value] of Object.entries(attrs)) {
+        if (value === undefined || value === null || value === false) continue;
+        if (name === "className") node.className = value;
+        else if (name === "draggable") node.draggable = true;
+        else if (name.startsWith("on") && typeof value === "function") node.addEventListener(name.slice(2).toLowerCase(), value);
+        else node.setAttribute(name, value === true ? "" : String(value));
+      }
+      if (text !== "") node.textContent = text;
+      return node;
+    }
+    function dragSet(event, payload) {
+      state.dragging = payload;
+      if (event?.dataTransfer) {
+        try { event.dataTransfer.setData("text/plain", JSON.stringify(payload)); event.dataTransfer.effectAllowed = "copyMove"; } catch {}
+      }
+    }
+    function dragGet(event) {
+      if (state.dragging) {
+        const payload = state.dragging;
+        state.dragging = null;
+        return payload;
+      }
+      try { const raw = event?.dataTransfer?.getData?.("text/plain"); if (raw) return JSON.parse(raw); } catch {}
+      return null;
+    }
+    function bindDrop(zone, parentKey, index) {
+      zone.addEventListener("dragover", (event) => { event.preventDefault?.(); zone.classList?.add("dragover"); });
+      zone.addEventListener("dragleave", () => zone.classList?.remove("dragover"));
+      zone.addEventListener("drop", (event) => {
+        event.preventDefault?.(); zone.classList?.remove("dragover");
+        const payload = dragGet(event);
+        state.dragging = null;
+        if (!payload) return;
+        try {
+          if (payload.kind === "palette") addElement(payload.tag, parentKey, index);
+          else if (payload.kind === "node") moveElement(payload.key, parentKey, index);
+          renderAll();
+        } catch (error) { state.status = error.message; renderStatus(); }
+      });
+    }
+    function renderPalette() {
+      const palette = el("aside", { className: "neat-editor-palette" });
+      let group = "";
+      for (const item of PALETTE) {
+        if (item.group !== group) {
+          group = item.group;
+          palette.appendChild(el("div", { className: "neat-editor-group" }, group));
+        }
+        const button = el("div", { className: "neat-editor-palette-item", draggable: true, "data-tag": item.tag, title: `Drag or click to add ${item.label}` });
+        button.appendChild(el("span", {}, item.label));
+        button.appendChild(el("span", {}, item.container ? "▾" : "+"));
+        button.addEventListener("dragstart", (event) => dragSet(event, { kind: "palette", tag: item.tag }));
+        button.addEventListener("dragend", () => { state.dragging = null; });
+        button.addEventListener("click", () => { try { addElement(item.tag); renderAll(); } catch (error) { state.status = error.message; renderStatus(); } });
+        palette.appendChild(button);
+      }
+      return palette;
+    }
+    function renderNode(node, depth = 0) {
+      const wrap = el("div", { className: "neat-editor-node-wrap" });
+      const before = el("div", { className: "neat-editor-drop", "data-drop": "before" }, "drop here");
+      bindDrop(before, findNode(node.key)?.parent?.key ?? state.root.key, findNode(node.key)?.index ?? 0);
+      wrap.appendChild(before);
+      const card = el("div", {
+        className: `neat-editor-node${node.key === state.selected ? " selected" : ""}`,
+        "data-key": node.key,
+        "data-tag": node.tag,
+        draggable: node.tag !== "ui",
+      });
+      const head = el("div", { className: "neat-editor-node-head" });
+      head.appendChild(el("span", { className: "neat-editor-node-tag" }, `<${node.tag}>`));
+      const metaParts = [];
+      if (node.attrs?.id) metaParts.push(`#${node.attrs.id}`);
+      if (node.attrs?.class) metaParts.push(`.${String(node.attrs.class).split(/\s+/).join(".")}`);
+      if (node.tag === "webview" || node.tag === "webframe") metaParts.push(node.attrs?.src || "about:blank");
+      else if (node.text) metaParts.push(node.text.slice(0, 40));
+      head.appendChild(el("span", { className: "neat-editor-node-meta" }, metaParts.join(" ")));
+      card.appendChild(head);
+      card.addEventListener("click", (event) => { event.stopPropagation?.(); state.selected = node.key; renderAll(); });
+      if (node.tag !== "ui") {
+        card.addEventListener("dragstart", (event) => { event.stopPropagation?.(); dragSet(event, { kind: "node", key: node.key }); });
+        card.addEventListener("dragend", () => { state.dragging = null; });
+      }
+      wrap.appendChild(card);
+      if (node.tag === "ui" || CONTAINERS.has(node.tag)) {
+        const inside = el("div", { className: "neat-editor-children" });
+        for (const child of node.children || []) inside.appendChild(renderNode(child, depth + 1));
+        const dropInside = el("div", { className: "neat-editor-drop neat-editor-drop-inside", "data-drop": "inside" }, `drop into <${node.tag}>`);
+        bindDrop(dropInside, node.key, node.children.length);
+        inside.appendChild(dropInside);
+        wrap.appendChild(inside);
+      }
+      return wrap;
+    }
+    const FIELD_DEFS = {
+      ui: [["title", "Title", "text"], ["name", "App name", "text"], ["width", "Width", "number"], ["height", "Height", "number"], ["theme", "Theme", "select", ["auto", "dark", "light"]]],
+      grid: [["cols", "Columns (1-8)", "number"]],
+      heading: [["level", "Level (1-6)", "number"]],
+      text: [["muted", "Muted", "boolean"]],
+      label: [["muted", "Muted", "boolean"]],
+      badge: [["muted", "Muted", "boolean"]],
+      button: [["action", "Action", "text"], ["kind", "Kind", "select", ["", "primary", "secondary", "ghost", "danger"]], ["disabled", "Disabled", "boolean"]],
+      input: [["type", "Type", "select", ["text", "password", "email", "number", "search", "url", "tel"]], ["name", "Name", "text"], ["value", "Value", "text"], ["placeholder", "Placeholder", "text"], ["min", "Min", "text"], ["max", "Max", "text"], ["step", "Step", "text"], ["disabled", "Disabled", "boolean"], ["readonly", "Read-only", "boolean"], ["required", "Required", "boolean"], ["events", "Events", "text"]],
+      textarea: [["name", "Name", "text"], ["placeholder", "Placeholder", "text"], ["rows", "Rows", "number"], ["cols", "Cols", "number"], ["value", "Value", "text"], ["disabled", "Disabled", "boolean"], ["readonly", "Read-only", "boolean"], ["events", "Events", "text"]],
+      checkbox: [["name", "Name", "text"], ["value", "Value", "text"], ["checked", "Checked", "boolean"], ["disabled", "Disabled", "boolean"], ["events", "Events", "text"]],
+      select: [["name", "Name", "text"], ["disabled", "Disabled", "boolean"], ["events", "Events", "text"]],
+      slider: [["name", "Name", "text"], ["min", "Min", "number"], ["max", "Max", "number"], ["step", "Step", "number"], ["value", "Value", "number"], ["events", "Events", "text"]],
+      progress: [["value", "Value", "number"], ["max", "Max", "number"]],
+      image: [["src", "Source path", "text"], ["alt", "Alt text", "text"]],
+      webview: [["src", "Webpage URL", "text"], ["title", "Title", "text"], ["toolbar", "Show toolbar", "boolean"], ["sandbox", "Sandbox tokens", "text"]],
+      webframe: [["src", "Webpage URL", "text"], ["title", "Title", "text"], ["toolbar", "Show toolbar", "boolean"], ["sandbox", "Sandbox tokens", "text"]],
+    };
+    function renderInspector() {
+      const panel = el("aside", { className: "neat-editor-inspector" });
+      const node = selectedNode();
+      if (!node) return panel;
+      panel.appendChild(el("div", { className: "neat-editor-group" }, `Inspector — <${node.tag}>`));
+      const hit = findNode(node.key);
+      if (hit && node.tag !== "ui") {
+        const actions = el("div", { className: "neat-editor-actions" });
+        const makeAction = (label, action, handler, disabled = false) => {
+          const button = el("button", { className: "neat-editor-btn", type: "button", "data-neat-action": action, disabled: disabled || undefined }, label);
+          button.addEventListener("click", () => { try { handler(); renderAll(); } catch (error) { state.status = error.message; renderStatus(); } });
+          actions.appendChild(button);
+        };
+        makeAction("Up", "move-up", () => moveElementBy(node.key, -1), hit.index <= 0);
+        makeAction("Down", "move-down", () => moveElementBy(node.key, 1), hit.index >= hit.parent.children.length - 1);
+        makeAction("Duplicate", "duplicate-selected", () => duplicateElement(node.key));
+        makeAction("Remove", "remove-selected", () => removeElement(node.key));
+        panel.appendChild(actions);
+      }
+      const common = [["id", "ID", "text"], ["class", "CSS classes", "text"], ["aria-label", "ARIA label", "text"]];
+      const fields = [...common, ...(FIELD_DEFS[node.tag] || [])];
+      for (const [name, label, type, choices] of fields) {
+        const field = el("div", { className: "neat-editor-field" });
+        field.appendChild(el("label", {}, label));
+        let control;
+        if (type === "select") {
+          control = el("select", { "data-prop": name });
+          const defaults = { theme: "auto", type: "text", kind: "" };
+          const current = String(node.attrs[name] ?? defaults[name] ?? "");
+          for (const choice of choices) {
+            const option = el("option", { value: choice }, choice === "" ? "default" : choice);
+            if (current === choice) option.selected = true;
+            control.appendChild(option);
+          }
+        } else if (type === "boolean") {
+          control = el("select", { "data-prop": name });
+          const raw = String(node.attrs[name] ?? "false").trim().toLowerCase();
+          const current = ["true", "1", "yes", "on", ""].includes(raw) ? "true" : "false";
+          for (const choice of ["false", "true"]) {
+            const option = el("option", { value: choice }, choice);
+            if (current === choice) option.selected = true;
+            control.appendChild(option);
+          }
+        } else control = el("input", { "data-prop": name, type, value: node.attrs[name] || "" });
+        control.addEventListener("change", (event) => { updateAttr(name, event.target.value); renderAll(); });
+        field.appendChild(control);
+        panel.appendChild(field);
+      }
+      if (TEXT_TAGS.has(node.tag)) {
+        const field = el("div", { className: "neat-editor-field" });
+        field.appendChild(el("label", {}, node.tag === "option" ? "Label" : "Text"));
+        const area = el("textarea", { "data-prop": "text", rows: "3" });
+        area.value = node.text || "";
+        area.addEventListener("change", (event) => { updateText(event.target.value); renderAll(); });
+        field.appendChild(area);
+        panel.appendChild(field);
+      }
+      if (node.tag === "select") {
+        const addOption = el("button", { className: "neat-editor-btn", type: "button" }, "+ Option");
+        addOption.addEventListener("click", () => { node.children.push(defaultElement("option")); renderAll(); });
+        panel.appendChild(addOption);
+      }
+      panel.appendChild(el("div", { className: "neat-editor-group" }, "CSS — app.ui.css"));
+      const cssArea = el("textarea", { className: "neat-editor-css", "data-prop": "css", rows: "10", spellcheck: "false" });
+      cssArea.value = state.css;
+      cssArea.addEventListener("change", (event) => { updateCss(event.target.value); renderAll(); });
+      panel.appendChild(cssArea);
+      return panel;
+    }
+    function renderStatus() {
+      if (host?.querySelector) {
+        const node = host.querySelector("[data-neat-role='status']");
+        if (node) node.textContent = state.status;
+      }
+    }
+    function renderAll() {
+      if (!host || !doc) return;
+      host.replaceChildren();
+      {
+        const wrapper = el("section", { className: "neat-editor", "data-neat-editor": "true" });
+        const header = el("header", { className: "neat-editor-header" });
+        header.appendChild(el("strong", {}, "Neat UI Editor"));
+        const pathInput = el("input", { "data-neat-role": "project-path", placeholder: "Project folder (optional)", value: state.projectPath });
+        pathInput.value = state.projectPath;
+        pathInput.addEventListener("change", (event) => {
+          try { setProjectPath(event.target.value); state.status = state.projectPath ? `Project folder: ${state.projectPath}.` : "Project folder: workspace root."; }
+          catch (error) { state.status = error.message; }
+          renderAll();
+        });
+        header.appendChild(pathInput);
+        const addBtn = (label, action, primary = false, handler = null) => {
+          const btn = el("button", { type: "button", className: `neat-editor-btn${primary ? " neat-editor-btn-primary" : ""}`, "data-neat-action": action }, label);
+          btn.addEventListener("click", async () => {
+            try { if (handler) await handler(); } catch (error) { state.status = error.message; renderStatus(); renderAll(); }
+          });
+          header.appendChild(btn);
+          return btn;
+        };
+        addBtn("New", "new", false, () => newDocument());
+        addBtn("Load", "load", false, async () => { if (await load()) renderAll(); });
+        addBtn("Preview", "preview", false, () => { state.preview = !state.preview; renderAll(); });
+        addBtn("Save", "save", false, async () => { await save(); renderAll(); });
+        addBtn("Create App", "create", true, async () => { await save({ createApp: true }); renderAll(); });
+        wrapper.appendChild(header);
+        wrapper.appendChild(el("div", { className: "neat-editor-status", "data-neat-role": "status" }, state.status));
+        const body = el("div", { className: "neat-editor-body" });
+        body.appendChild(renderPalette());
+        const center = el("div", { className: "neat-editor-center" });
+        const tree = el("div", { className: "neat-editor-tree", "data-neat-role": "tree" });
+        tree.appendChild(renderNode(state.root));
+        bindDrop(tree, state.root.key, state.root.children.length);
+        center.appendChild(tree);
+        if (state.preview) {
+          const frame = el("iframe", { className: "neat-editor-preview", title: "Neat preview", sandbox: "" });
+          frame.setAttribute("srcdoc", previewHtml());
+          center.appendChild(frame);
+        }
+        body.appendChild(center);
+        body.appendChild(renderInspector());
+        wrapper.appendChild(body);
+        host.appendChild(wrapper);
+      }
+    }
+    function mount(container) {
+      host = container;
+      renderAll();
+      return () => { if (host === container) host = null; };
+    }
+    function openPanel() {
+      try { if (api?.app?.openPanel) api.app.openPanel("ui-editor"); } catch {}
+    }
+    function dispose() {
+      if (state.disposed) return;
+      state.disposed = true;
+      for (const root of [...state.roots]) { try { root.cleanup?.(); } catch {} }
+      state.roots.clear();
+      while (styleRemove.length) { try { styleRemove.pop()(); } catch {} }
+    }
+    if (api?.ui?.registerPanel) {
+      try { api.ui.registerPanel({ id: "ui-editor", title: "Neat UI Editor", mount }); } catch {}
+    }
+    return {
+      openPanel, mount, dispose, load, save, newDocument, addElement, moveElement, moveElementBy, removeElement,
+      duplicateElement, select, selectedNode, updateAttr, updateText, updateCss, setProjectPath,
+      toXml: xml, generated, previewHtml, mainSource, getState: () => ({ root: state.root, selected: state.selected, css: state.css, projectPath: state.projectPath, status: state.status, preview: state.preview }),
+      setPreview: (visible) => { state.preview = Boolean(visible); },
+      setStatus: (text) => { state.status = String(text); },
+    };
+  }
+
+  return {
+    PALETTE, PALETTE_BY_TAG, ALLOWED_TAGS, BASE_CSS, RUNTIME_JS, EDITOR_CSS,
+    parseXml, serializeXml, compileUi, packBytes, crc32, defaultRoot, defaultElement,
+    createController,
+  };
+})();
+
 // ---- src/90-activate.js ----
 async function NifeActivate(api) {
   const rawOutput = api.ui.createOutputChannel("Nife");
@@ -11691,6 +12951,7 @@ async function NifeActivate(api) {
     onDebug: (result) => debugStart(result.mainPath),
     onCreated: () => scheduleIndexRefresh(40),
   });
+  const uiEditorController = NifeNeat.createController(api);
 
   async function debugStart(targetPath = null) {
     if (targetPath) {
@@ -11801,6 +13062,7 @@ async function NifeActivate(api) {
   registerCommand("debug.restart", "Nife: Restart Debugging", "Restart the active Nife debug session.", () => debugRestart());
   registerCommand("debug.toggle-breakpoint", "Nife: Toggle Breakpoint", "Toggle a breakpoint on the current line.", () => debugToggleBreakpoint());
   registerCommand("debug.open", "Nife: Open Debugger", "Open the Nife Debugger panel.", () => debuggerController.openPanel());
+  registerCommand("ui-editor", "Nife: Open UI Editor", "Open the Neat drag-and-drop XML/CSS UI editor.", () => uiEditorController.openPanel());
   registerCommand("select-target", "Nife: Select Target…", "Choose the Nife compile target.", async () => {
     const current = configString("target", "auto");
     const choice = await api.ui.showQuickPick(
@@ -11888,6 +13150,13 @@ async function NifeActivate(api) {
     title: "Start or continue Nife debugging (F5)",
     icon: toolbarIcon("debug", "M6 9h12v6a6 6 0 0 1-12 0ZM8 9V8a4 4 0 0 1 8 0v1M9 5 7 3m8 2 2-2M6 10 3 7m15 3 3-3M6 14H2m16 0h4M7 18l-3 3m13-3 3 3M12 14v7", "server"),
     onClick: () => void debugStart(),
+  });
+  api.ui.registerAction({
+    id: "ui-editor",
+    label: "Nife UI Editor",
+    title: "Open the Neat XML/CSS UI editor",
+    icon: toolbarIcon("ui-editor", "M3 5h18v14H3zM3 9h18M9 9v10M12 13h6M12 16h4", "layout"),
+    onClick: () => uiEditorController.openPanel(),
   });
 
   const registerContextItem = (definition) => {
@@ -12018,6 +13287,11 @@ async function NifeActivate(api) {
       // ignore
     }
     try {
+      uiEditorController.dispose();
+    } catch {
+      // ignore
+    }
+    try {
       language.dispose();
     } catch {
       // ignore
@@ -12042,7 +13316,8 @@ const __internals = {
   NifeWorkspace: typeof NifeWorkspace === "undefined" ? undefined : NifeWorkspace,
   NifeLanguage: typeof NifeLanguage === "undefined" ? undefined : NifeLanguage,
   NifeDebugger: typeof NifeDebugger === "undefined" ? undefined : NifeDebugger,
-  NifeTemplates: typeof NifeTemplates === "undefined" ? undefined : NifeTemplates
+  NifeTemplates: typeof NifeTemplates === "undefined" ? undefined : NifeTemplates,
+  NifeNeat: typeof NifeNeat === "undefined" ? undefined : NifeNeat
 };
 
 export async function activate(api) {
