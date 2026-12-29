@@ -757,6 +757,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   const EDITOR_CSS = `
 .neat-editor {
   container: nife-neat / inline-size;
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -780,6 +781,8 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
 .neat-editor button { cursor: pointer; }
 .neat-editor button:disabled { cursor: default; opacity: 0.45; }
 .neat-editor-header {
+  position: relative;
+  z-index: 4;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -795,7 +798,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
 .neat-editor-brand-sub { color: var(--app-muted, #8a94a3); font-family: var(--font-code, monospace); font-size: var(--font-sm, 11px); white-space: nowrap; }
 .neat-editor-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .neat-editor-path {
-  width: 190px;
+  width: 180px;
   height: 28px;
   padding: 0 9px;
   border: 1px solid var(--app-border, #2a303a);
@@ -825,7 +828,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 .neat-editor-btn:hover:not(:disabled) { background: var(--app-hover, #232a35); border-color: var(--app-border, #3a4352); }
-.neat-editor-btn[aria-pressed="true"] {
+.neat-editor-btn[aria-pressed="true"], .neat-editor-btn[aria-expanded="true"] {
   border-color: color-mix(in srgb, var(--app-accent, #5aa9ff) 55%, var(--app-border, #3a4352));
   background: var(--app-selected, #182436);
   color: var(--app-text, #e6e9ef);
@@ -868,34 +871,67 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
 .neat-editor-body {
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr) 300px;
-  grid-template-areas: "palette center inspector";
+  grid-template-columns: 236px minmax(0, 1fr) 300px;
+  grid-template-areas: "left center right";
   gap: 1px;
   min-width: 0;
   min-height: 0;
   background: var(--app-border, #2a303a);
   overflow: hidden;
 }
-.neat-editor-palette, .neat-editor-center, .neat-editor-inspector { min-width: 0; min-height: 0; background: var(--app-surface, #12151c); }
-.neat-editor-palette {
-  grid-area: palette;
+.neat-editor-body.no-left { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "center right"; }
+.neat-editor-body.no-right { grid-template-columns: 236px minmax(0, 1fr); grid-template-areas: "left center"; }
+.neat-editor-body.no-left.no-right { grid-template-columns: minmax(0, 1fr); grid-template-areas: "center"; }
+.neat-editor-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 8px 14px;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--app-border, #2a303a);
+}
+.neat-editor-sidebar.left { grid-area: left; }
+.neat-editor-sidebar.right { grid-area: right; }
+.neat-editor-panel {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--app-surface, #12151c);
+}
+.neat-editor-pane-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--app-border, #2a303a);
+  background: var(--app-surface, #12151c);
+}
+.neat-editor-pane-title { color: var(--app-secondary, #a7b0bd); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.neat-editor-pane-hint { color: var(--app-muted, #8a94a3); font-size: var(--font-sm, 11px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.neat-editor-palette-scroll, .neat-editor-tree, .neat-editor-inspector-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--app-border, #2a303a) transparent;
 }
+.neat-editor-palette-scroll { display: flex; flex-direction: column; gap: 2px; padding: 8px 8px 12px; }
 .neat-editor-group, .neat-editor-section-title {
-  margin: 12px 6px 4px;
+  margin: 10px 6px 4px;
   color: var(--app-muted, #8a94a3);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.neat-editor-palette > .neat-editor-group:first-child { margin-top: 2px; }
+.neat-editor-palette-scroll > .neat-editor-group:first-child { margin-top: 2px; }
 .neat-editor-palette-item {
   appearance: none;
   display: flex;
@@ -917,33 +953,12 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
 .neat-editor-palette-item:active { cursor: grabbing; }
 .neat-editor-palette-item[data-tag="webview"] { color: var(--app-accent, #5aa9ff); }
 .neat-editor-palette-glyph { color: var(--app-muted, #8a94a3); font-family: var(--font-code, monospace); font-size: 11px; }
-.neat-editor-center { grid-area: center; display: flex; flex-direction: column; overflow: hidden; background: var(--app-canvas, #0b0d12); }
-.neat-editor-tree-pane, .neat-editor-preview-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.neat-editor-tree-pane { flex: 1 1 auto; }
-.neat-editor-preview-pane {
-  flex: 0 0 46%;
-  min-height: 220px;
-  max-height: 66%;
-  border-top: 1px solid var(--app-border, #2a303a);
-  background: var(--app-surface, #12151c);
-}
-.neat-editor-pane-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 32px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--app-border, #2a303a);
-  background: var(--app-surface, #12151c);
-}
-.neat-editor-pane-title { color: var(--app-secondary, #a7b0bd); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-.neat-editor-pane-hint { color: var(--app-muted, #8a94a3); font-size: var(--font-sm, 11px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.neat-editor-center { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--app-canvas, #0b0d12); }
+.neat-editor-preview-pane { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--app-surface, #12151c); }
 .neat-editor-preview-controls { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .neat-editor-device-select {
   width: auto;
-  max-width: 250px;
+  max-width: 260px;
   height: 26px;
   padding: 0 6px;
   border: 1px solid var(--app-border, #2a303a);
@@ -954,44 +969,37 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   font-size: var(--font-sm, 11px);
 }
 .neat-editor-preview-meta { color: var(--app-muted, #8a94a3); font-family: var(--font-code, monospace); font-size: 10px; white-space: nowrap; }
-.neat-editor-tree {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 8px 12px 16px;
-  overflow: auto;
-  background: var(--app-canvas, #0b0d12);
-  scrollbar-width: thin;
-  scrollbar-color: var(--app-border, #2a303a) transparent;
-}
-.neat-editor-preview-body { flex: 1 1 auto; display: flex; min-height: 0; padding: 12px; background: var(--app-canvas, #0b0d12); }
+.neat-editor-preview-body { flex: 1 1 auto; display: flex; min-height: 0; padding: 14px; background: var(--app-canvas, #0b0d12); }
 .neat-editor-preview-stage { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; overflow: hidden; }
 .neat-editor-preview-device { flex: none; position: relative; overflow: hidden; border: 1px solid var(--app-border, #2a303a); border-radius: var(--radius-md, 8px); background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28); }
 .neat-editor-preview { display: block; border: 0; border-radius: 0; background: #fff; transform-origin: top left; }
+.neat-editor-preview-hidden { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--app-muted, #8a94a3); font-size: 12px; }
+.neat-editor-tree { padding: 8px 10px 14px; background: var(--app-canvas, #0b0d12); }
+.neat-editor-tree > .neat-editor-node-wrap > .neat-editor-node { background: var(--app-raised, #1a1f28); }
 .neat-editor-node-wrap { min-width: 0; }
 .neat-editor-node {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: 30px;
   margin: 2px 0;
-  padding: 0 8px 0 10px;
+  padding: 0 7px 0 9px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm, 6px);
   background: var(--app-surface, #12151c);
   cursor: pointer;
   transition: background-color 0.1s ease, border-color 0.1s ease;
 }
-.neat-editor-tree > .neat-editor-node-wrap > .neat-editor-node { background: var(--app-raised, #1a1f28); }
 .neat-editor-node:hover { background: var(--app-hover, #232a35); }
 .neat-editor-node.selected {
   border-color: color-mix(in srgb, var(--app-accent, #5aa9ff) 60%, var(--app-border, #2a303a));
   background: var(--app-selected, #182436);
 }
-.neat-editor-node-head { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.neat-editor-node-tag { flex: none; color: var(--app-accent, #5aa9ff); font-family: var(--font-code, monospace); font-size: var(--font-sm, 12px); font-weight: 500; }
+.neat-editor-node-head { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; }
+.neat-editor-node-tag { flex: none; color: var(--app-accent, #5aa9ff); font-family: var(--font-code, monospace); font-size: var(--font-sm, 11px); font-weight: 500; }
 .neat-editor-node[data-tag="ui"] .neat-editor-node-tag { color: var(--app-text, #e6e9ef); font-weight: 600; }
 .neat-editor-node-meta { color: var(--app-muted, #8a94a3); font-size: var(--font-sm, 11px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.neat-editor-children { margin-left: 12px; padding-left: 10px; border-left: 1px solid var(--app-border, #2a303a); }
+.neat-editor-children { margin-left: 10px; padding-left: 8px; border-left: 1px solid var(--app-border, #2a303a); }
 .neat-editor-drop {
   min-height: 4px;
   margin: 0;
@@ -1012,18 +1020,16 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   background: color-mix(in srgb, var(--app-accent, #5aa9ff) 12%, transparent);
   color: var(--app-secondary, #a7b0bd);
 }
-.neat-editor-inspector {
-  grid-area: inspector;
+.neat-editor-inspector-head {
+  flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  overflow: auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--app-border, #2a303a);
   background: var(--app-surface, #12151c);
-  scrollbar-width: thin;
-  scrollbar-color: var(--app-border, #2a303a) transparent;
 }
-.neat-editor-inspector-head { display: flex; align-items: center; gap: 8px; margin-top: 0 !important; }
 .neat-editor-inspector-head .neat-editor-section-title { margin: 0; }
 .neat-editor-tag-pill {
   padding: 2px 7px;
@@ -1033,6 +1039,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   font-family: var(--font-code, monospace);
   font-size: var(--font-sm, 11px);
 }
+.neat-editor-inspector-scroll { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 14px; }
 .neat-editor-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .neat-editor-actions .neat-editor-btn { height: 26px; padding: 0 8px; background: transparent; font-size: 11px; color: var(--app-secondary, #a7b0bd); }
 .neat-editor-actions .neat-editor-btn:hover:not(:disabled) { background: var(--app-hover, #232a35); color: var(--app-text, #e6e9ef); }
@@ -1053,34 +1060,71 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
 .neat-editor-field select { appearance: auto; }
 .neat-editor-field textarea { resize: vertical; min-height: 64px; }
 .neat-editor-field input::placeholder, .neat-editor-field textarea::placeholder { color: var(--app-muted, #8a94a3); }
-.neat-editor-inspector > .neat-editor-section-title { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--app-border, #2a303a); }
+.neat-editor-inspector-scroll > .neat-editor-section-title { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--app-border, #2a303a); }
 .neat-editor-section-note { color: var(--app-muted, #8a94a3); font-weight: 400; letter-spacing: 0; text-transform: none; font-family: var(--font-code, monospace); }
 .neat-editor-css { min-height: 150px; font-family: var(--font-code, monospace); white-space: pre; tab-size: 2; resize: vertical; }
+.neat-editor-inspector-scroll > .neat-editor-btn { align-self: flex-start; }
 .neat-editor ::-webkit-scrollbar { width: 10px; height: 10px; }
 .neat-editor ::-webkit-scrollbar-track { background: transparent; }
 .neat-editor ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--app-muted, #8a94a3) 35%, transparent); background-clip: padding-box; }
-.neat-editor-inspector > .neat-editor-btn { align-self: flex-start; }
+.neat-editor-layout-menu {
+  position: absolute;
+  top: 52px;
+  right: 14px;
+  z-index: 20;
+  width: 286px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--app-border, #2a303a);
+  border-radius: var(--radius-md, 8px);
+  background: var(--app-surface, #12151c);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+.neat-editor-layout-title { color: var(--app-text, #e6e9ef); font-size: 12px; font-weight: 600; }
+.neat-editor-layout-group { display: flex; flex-direction: column; gap: 5px; }
+.neat-editor-layout-group-title { color: var(--app-muted, #8a94a3); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.neat-editor-layout-empty { color: var(--app-muted, #8a94a3); font-size: 11px; padding: 2px 0; }
+.neat-editor-layout-row { display: flex; align-items: center; gap: 5px; }
+.neat-editor-layout-name { flex: 1; min-width: 0; color: var(--app-text, #e6e9ef); font-size: 12px; }
+.neat-editor-layout-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--app-border, #2a303a);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--app-raised, #1a1f28);
+  color: var(--app-secondary, #a7b0bd);
+  font-size: 11px;
+}
+.neat-editor-layout-btn:hover:not(:disabled) { background: var(--app-hover, #232a35); color: var(--app-text, #e6e9ef); }
+.neat-editor-layout-hint { color: var(--app-muted, #8a94a3); font-size: 10px; line-height: 1.45; border-top: 1px solid var(--app-border, #2a303a); padding-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .neat-editor * { transition: none !important; } }
-@container nife-neat (max-width: 1080px) {
-  .neat-editor-body {
-    grid-template-columns: 200px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(170px, 36%);
-    grid-template-areas: "palette center" "palette inspector";
-  }
-  .neat-editor-inspector { border-top: 1px solid var(--app-border, #2a303a); }
+@container nife-neat (max-width: 1180px) {
+  .neat-editor-body { grid-template-columns: 210px minmax(0, 1fr) 270px; }
+  .neat-editor-body.no-left { grid-template-columns: minmax(0, 1fr) 270px; }
+  .neat-editor-body.no-right { grid-template-columns: 210px minmax(0, 1fr); }
   .neat-editor-brand-sub { display: none; }
   .neat-editor-path { width: 150px; }
   .neat-editor-device-select { max-width: 190px; }
 }
-@container nife-neat (max-width: 720px) {
+@container nife-neat (max-width: 860px) {
   .neat-editor { overflow: auto; }
-  .neat-editor-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(320px, 1fr) minmax(220px, auto);
-    grid-template-areas: "palette" "center" "inspector";
+  .neat-editor-body, .neat-editor-body.no-left, .neat-editor-body.no-right, .neat-editor-body.no-left.no-right {
+    display: flex;
+    flex-direction: column;
     overflow: visible;
+    gap: 1px;
   }
-  .neat-editor-palette { max-height: 150px; border-bottom: 1px solid var(--app-border, #2a303a); }
+  .neat-editor-center { order: 1; flex: none; min-height: 380px; max-height: 60vh; }
+  .neat-editor-sidebar.left { order: 2; flex: none; max-height: 300px; }
+  .neat-editor-sidebar.right { order: 3; flex: none; max-height: 300px; }
+  .neat-editor-panel { min-height: 160px; }
 }
 `;
 
@@ -1106,6 +1150,8 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       previewStage: null,
       previewFrame: null,
       previewDevice: null,
+      panelLayout: { left: ["palette", "layers"], right: ["inspector"] },
+      layoutOpen: false,
       resizeObserver: null,
       resizeHandler: null,
       dragging: null,
@@ -1575,12 +1621,17 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       });
     }
     function renderPalette() {
-      const palette = el("aside", { className: "neat-editor-palette" });
+      const panel = el("aside", { className: "neat-editor-panel neat-editor-palette", "data-panel": "palette" });
+      const head = el("div", { className: "neat-editor-pane-head" });
+      head.appendChild(el("span", { className: "neat-editor-pane-title" }, "Elements"));
+      head.appendChild(el("span", { className: "neat-editor-pane-hint" }, "drag or click"));
+      panel.appendChild(head);
+      const scroll = el("div", { className: "neat-editor-palette-scroll" });
       let group = "";
       for (const item of PALETTE) {
         if (item.group !== group) {
           group = item.group;
-          palette.appendChild(el("div", { className: "neat-editor-group" }, group));
+          scroll.appendChild(el("div", { className: "neat-editor-group" }, group));
         }
         const button = el("button", { type: "button", className: "neat-editor-palette-item", draggable: true, "data-tag": item.tag, title: `Drag or click to add ${item.label}` });
         button.appendChild(el("span", {}, item.label));
@@ -1588,9 +1639,22 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         button.addEventListener("dragstart", (event) => dragSet(event, { kind: "palette", tag: item.tag }));
         button.addEventListener("dragend", () => { state.dragging = null; });
         button.addEventListener("click", () => { try { addElement(item.tag); renderAll(); } catch (error) { state.status = error.message; renderStatus(); } });
-        palette.appendChild(button);
+        scroll.appendChild(button);
       }
-      return palette;
+      panel.appendChild(scroll);
+      return panel;
+    }
+    function renderLayers() {
+      const panel = el("aside", { className: "neat-editor-panel neat-editor-layers", "data-panel": "layers" });
+      const head = el("div", { className: "neat-editor-pane-head" });
+      head.appendChild(el("span", { className: "neat-editor-pane-title" }, "Layers"));
+      head.appendChild(el("span", { className: "neat-editor-pane-hint" }, "drag to reorder · click to inspect"));
+      panel.appendChild(head);
+      const tree = el("div", { className: "neat-editor-tree", "data-neat-role": "tree" });
+      tree.appendChild(renderNode(state.root));
+      bindDrop(tree, state.root.key, state.root.children.length);
+      panel.appendChild(tree);
+      return panel;
     }
     function renderNode(node, depth = 0) {
       const wrap = el("div", { className: "neat-editor-node-wrap" });
@@ -1647,13 +1711,18 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       webframe: [["src", "Webpage URL", "text"], ["title", "Title", "text"], ["toolbar", "Show toolbar", "boolean"], ["sandbox", "Sandbox tokens", "text"]],
     };
     function renderInspector() {
-      const panel = el("aside", { className: "neat-editor-inspector" });
+      const panel = el("aside", { className: "neat-editor-panel neat-editor-inspector", "data-panel": "inspector" });
       const node = selectedNode();
-      if (!node) return panel;
       const head = el("div", { className: "neat-editor-inspector-head" });
       head.appendChild(el("span", { className: "neat-editor-section-title" }, "Inspector"));
-      head.appendChild(el("code", { className: "neat-editor-tag-pill" }, `<${node.tag}>`));
+      if (node) head.appendChild(el("code", { className: "neat-editor-tag-pill" }, `<${node.tag}>`));
       panel.appendChild(head);
+      const scroll = el("div", { className: "neat-editor-inspector-scroll" });
+      if (!node) {
+        scroll.appendChild(el("div", { className: "neat-editor-pane-hint" }, "Select an element in the preview or Layers panel."));
+        panel.appendChild(scroll);
+        return panel;
+      }
       const hit = findNode(node.key);
       if (hit && node.tag !== "ui") {
         const actions = el("div", { className: "neat-editor-actions" });
@@ -1667,7 +1736,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         makeAction("Down", "move-down", () => moveElementBy(node.key, 1), hit.index >= hit.parent.children.length - 1);
         makeAction("Duplicate", "duplicate-selected", () => duplicateElement(node.key));
         makeAction("Remove", "remove-selected", () => removeElement(node.key));
-        panel.appendChild(actions);
+        scroll.appendChild(actions);
       }
       const common = [["id", "ID", "text"], ["class", "CSS classes", "text"], ["aria-label", "ARIA label", "text"]];
       const fields = [...common, ...(FIELD_DEFS[node.tag] || [])];
@@ -1708,21 +1777,81 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         field.appendChild(area);
         fieldsWrap.appendChild(field);
       }
-      panel.appendChild(fieldsWrap);
+      scroll.appendChild(fieldsWrap);
       if (node.tag === "select") {
         const addOption = el("button", { className: "neat-editor-btn", type: "button" }, "+ Option");
-        addOption.addEventListener("click", () => { node.children.push(defaultElement("option")); renderAll(); });
-        panel.appendChild(addOption);
+        addOption.addEventListener("click", () => { node.children.push(defaultElement("option")); markDirty(); renderAll(); });
+        scroll.appendChild(addOption);
       }
       const cssTitle = el("div", { className: "neat-editor-section-title" });
       cssTitle.appendChild(el("span", {}, "Stylesheet"));
       cssTitle.appendChild(el("span", { className: "neat-editor-section-note" }, "app.ui.css"));
-      panel.appendChild(cssTitle);
+      scroll.appendChild(cssTitle);
       const cssArea = el("textarea", { className: "neat-editor-css", "data-prop": "css", rows: "10", spellcheck: "false", "aria-label": "Application CSS" });
       cssArea.value = state.css;
       cssArea.addEventListener("change", (event) => { updateCss(event.target.value); renderAll(); });
-      panel.appendChild(cssArea);
+      scroll.appendChild(cssArea);
+      panel.appendChild(scroll);
       return panel;
+    }
+    const PANEL_META = {
+      palette: { label: "Elements" },
+      layers: { label: "Layers" },
+      inspector: { label: "Inspector" },
+    };
+    function panelSide(id) {
+      if (state.panelLayout.left.includes(id)) return "left";
+      if (state.panelLayout.right.includes(id)) return "right";
+      return null;
+    }
+    function movePanelSide(id, side) {
+      const from = panelSide(id);
+      if (!from || from === side) return;
+      state.panelLayout[from] = state.panelLayout[from].filter((entry) => entry !== id);
+      if (!state.panelLayout[side].includes(id)) state.panelLayout[side].push(id);
+    }
+    function movePanelOrder(id, delta) {
+      const side = panelSide(id);
+      if (!side) return;
+      const list = state.panelLayout[side];
+      const index = list.indexOf(id);
+      const target = index + delta;
+      if (index < 0 || target < 0 || target >= list.length) return;
+      [list[index], list[target]] = [list[target], list[index]];
+    }
+    function renderPanel(id) {
+      if (id === "palette") return renderPalette();
+      if (id === "layers") return renderLayers();
+      if (id === "inspector") return renderInspector();
+      return null;
+    }
+    function renderLayoutMenu() {
+      const menu = el("div", { className: "neat-editor-layout-menu", "data-neat-role": "layout-menu", role: "dialog", "aria-label": "Panel layout" });
+      menu.appendChild(el("div", { className: "neat-editor-layout-title" }, "Panel layout"));
+      for (const side of ["left", "right"]) {
+        const group = el("div", { className: "neat-editor-layout-group" });
+        group.appendChild(el("div", { className: "neat-editor-layout-group-title" }, side === "left" ? "Left sidebar" : "Right sidebar"));
+        const list = state.panelLayout[side];
+        if (!list.length) group.appendChild(el("div", { className: "neat-editor-layout-empty" }, "No panels"));
+        list.forEach((id, index) => {
+          const meta = PANEL_META[id];
+          const row = el("div", { className: "neat-editor-layout-row", "data-panel": id });
+          row.appendChild(el("span", { className: "neat-editor-layout-name" }, meta.label));
+          const make = (label, action, title, disabled, handler) => {
+            const button = el("button", { type: "button", className: "neat-editor-layout-btn", "data-layout-action": action, "data-panel": id, title, "aria-label": title, disabled: disabled || undefined }, label);
+            button.addEventListener("click", (event) => { event.stopPropagation?.(); try { handler(); } catch (error) { state.status = error.message; } renderAll(); });
+            row.appendChild(button);
+          };
+          make("↑", "up", `Move ${meta.label} up`, index === 0, () => movePanelOrder(id, -1));
+          make("↓", "down", `Move ${meta.label} down`, index === list.length - 1, () => movePanelOrder(id, 1));
+          const other = side === "left" ? "right" : "left";
+          make(other === "right" ? "→" : "←", `move-${other}`, `Move ${meta.label} to the ${other} sidebar`, false, () => movePanelSide(id, other));
+          group.appendChild(row);
+        });
+        menu.appendChild(group);
+      }
+      menu.appendChild(el("div", { className: "neat-editor-layout-hint" }, "Move Elements, Layers, and Inspector between sidebars, or reorder them within a sidebar."));
+      return menu;
     }
     function renderStatus() {
       if (host?.querySelector) {
@@ -1762,28 +1891,28 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
           actions.appendChild(btn);
           return btn;
         };
-        addBtn("New", "new", false, () => newDocument());
-        addBtn("Load", "load", false, async () => { if (await load()) renderAll(); });
+        const layoutBtn = addBtn("Layout", "layout", false, () => { state.layoutOpen = !state.layoutOpen; renderAll(); });
+        layoutBtn.setAttribute("aria-expanded", state.layoutOpen ? "true" : "false");
+        addBtn("New", "new", false, () => { state.layoutOpen = false; newDocument(); });
+        addBtn("Load", "load", false, async () => { if (await load()) { state.layoutOpen = false; renderAll(); } });
         const previewBtn = addBtn("Preview", "preview", false, () => { state.preview = !state.preview; renderAll(); });
         previewBtn.setAttribute("aria-pressed", state.preview ? "true" : "false");
         addBtn("Save", "save", false, async () => { await save(); renderAll(); });
         addBtn("Create App", "create", true, async () => { await save({ createApp: true }); renderAll(); });
         header.appendChild(actions);
         wrapper.appendChild(header);
+        if (state.layoutOpen) wrapper.appendChild(renderLayoutMenu());
         wrapper.appendChild(el("div", { className: "neat-editor-status", "data-neat-role": "status" }, state.status));
-        const body = el("div", { className: "neat-editor-body" });
-        body.appendChild(renderPalette());
+        const leftPanels = state.panelLayout.left;
+        const rightPanels = state.panelLayout.right;
+        const bodyClass = `neat-editor-body${leftPanels.length ? "" : " no-left"}${rightPanels.length ? "" : " no-right"}`;
+        const body = el("div", { className: bodyClass });
+        if (leftPanels.length) {
+          const left = el("aside", { className: "neat-editor-sidebar left", "data-neat-role": "left-sidebar" });
+          for (const id of leftPanels) { const panel = renderPanel(id); if (panel) left.appendChild(panel); }
+          body.appendChild(left);
+        }
         const center = el("div", { className: "neat-editor-center" });
-        const treePane = el("section", { className: "neat-editor-tree-pane" });
-        const treeHead = el("div", { className: "neat-editor-pane-head" });
-        treeHead.appendChild(el("span", { className: "neat-editor-pane-title" }, "Structure"));
-        treeHead.appendChild(el("span", { className: "neat-editor-pane-hint" }, "Drag to reorder · click to inspect"));
-        treePane.appendChild(treeHead);
-        const tree = el("div", { className: "neat-editor-tree", "data-neat-role": "tree" });
-        tree.appendChild(renderNode(state.root));
-        bindDrop(tree, state.root.key, state.root.children.length);
-        treePane.appendChild(tree);
-        center.appendChild(treePane);
         let previewStageRef = null;
         if (state.preview) {
           const size = resolvePreviewSize();
@@ -1831,9 +1960,20 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
           previewPane.appendChild(previewBody);
           center.appendChild(previewPane);
           previewStageRef = { stage, device, frame };
+        } else {
+          const hidden = el("div", { className: "neat-editor-preview-hidden" });
+          hidden.appendChild(el("span", {}, "Live preview hidden"));
+          const show = el("button", { type: "button", className: "neat-editor-btn", "data-neat-action": "show-preview" }, "Show preview");
+          show.addEventListener("click", () => { state.preview = true; renderAll(); });
+          hidden.appendChild(show);
+          center.appendChild(hidden);
         }
         body.appendChild(center);
-        body.appendChild(renderInspector());
+        if (rightPanels.length) {
+          const right = el("aside", { className: "neat-editor-sidebar right", "data-neat-role": "right-sidebar" });
+          for (const id of rightPanels) { const panel = renderPanel(id); if (panel) right.appendChild(panel); }
+          body.appendChild(right);
+        }
         wrapper.appendChild(body);
         host.appendChild(wrapper);
         if (previewStageRef) {
@@ -1876,7 +2016,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       duplicateElement, select, selectedNode, updateAttr, updateText, updateCss, setProjectPath,
       detectProject: scanUiProjects, refreshProjectDetection, openProject, hasUiProject,
       toXml: xml, generated, previewHtml, mainSource, listUiProjects: () => [...state.uiProjects],
-      getState: () => ({ root: state.root, selected: state.selected, css: state.css, projectPath: state.projectPath, status: state.status, preview: state.preview, devicePreset: state.devicePreset, uiProjects: [...state.uiProjects], dirty: state.dirty }),
+      getState: () => ({ root: state.root, selected: state.selected, css: state.css, projectPath: state.projectPath, status: state.status, preview: state.preview, devicePreset: state.devicePreset, panelLayout: { left: [...state.panelLayout.left], right: [...state.panelLayout.right] }, layoutOpen: state.layoutOpen, uiProjects: [...state.uiProjects], dirty: state.dirty }),
       setPreview: (visible) => { state.preview = Boolean(visible); },
       setStatus: (text) => { state.status = String(text); },
     };

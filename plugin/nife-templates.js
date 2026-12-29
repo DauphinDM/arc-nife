@@ -22,6 +22,7 @@ const NifeTemplates = (() => {
     spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>',
     folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+    globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg>',
   };
 
@@ -111,7 +112,7 @@ const NifeTemplates = (() => {
       lines.push(
         "Open `src/main.nife` in Arc, then use **Run** (`Ctrl+F5`) or **Build** (`Ctrl+Shift+B`).",
         "",
-        preset.runtimeNote || "This preset calls native SDL2 functions through `Window`, so the source interpreter debugger cannot execute it. Use Run instead.",
+        preset.runtimeNote || "This preset calls native functions, so the source interpreter debugger cannot execute it. Use Run instead.",
         "",
       );
     } else {
@@ -136,349 +137,49 @@ const NifeTemplates = (() => {
 
   const PRESETS = [
     {
-      id: "console",
-      name: "Console App",
-      category: "CLI",
-      tagline: "Command-line starter with arguments and usage text.",
-      description: "A small terminal program that reads command-line arguments, prints a friendly greeting, and shows a clean usage path for invalid input.",
-      tone: "accent",
-      icon: "terminal",
-      defaultName: "hello-cli",
-      requires: "Runs anywhere with the standard library only.",
-      modules: ["std"],
-      highlights: ["Argument handling", "Usage message", "Easy to debug step by step"],
-      files(vars) {
-        const slug = escapeNifeString(vars.folder);
-        return {
-          "src/main.nife": `namespace ${vars.namespace};
-using std;
-
-private void Usage() {
-    Console.WriteLine("usage: ${slug} [name]");
-}
-
-private str Greeting(str name) {
-    if (name == "") { return "hello, world"; }
-    return name;
-}
-
-public i32 Main() {
-    if (Args.Count() > 1) {
-        Usage();
-        return 2;
-    }
-    str name = Args.Count() == 1 ? Args.Get(0) : "";
-    Console.Write("Hello, ");
-    Console.Write(Greeting(name));
-    Console.WriteLine("!");
-    return 0;
-}
-`,
-          "README.md": commonReadme(
-            this,
-            vars,
-            "```sh\nnifec --target linux-x64 -o build/nife/main src/main.nife\n./build/nife/main Ada\n# Hello, Ada!\n```",
-          ),
-        };
-      },
-    },
-    {
-      id: "ui",
-      name: "UI/UX App",
-      category: "Desktop",
-      tagline: "Explore weekly developer activity in a desktop dashboard.",
-      description: "Pulse is a keyboard-driven dashboard with five sample metrics. Switch weeks to compare daily counts, totals and peaks. Nife draws the chart and pixel lettering without a font or GUI toolkit.",
-      tone: "accent",
-      icon: "layout",
-      defaultName: "ui-dashboard",
-      requires: "Needs SDL2 at runtime (libSDL2-2.0.so.0 on Linux, SDL2.dll on Windows).",
-      modules: ["std", "Graphics", "Window"],
-      highlights: ["Five weekly activity metrics", "Keyboard selection and week toggle", "No GUI toolkit required", "Headless --test verification"],
-      debuggable: false,
-      files(vars) {
-        return {
-          "src/main.nife": `namespace ${vars.namespace};
-using std;
-using Graphics;
-using Window;
-
-private str Metric(i32 page) {
-    if (page == 0) { return "COMMITS"; }
-    if (page == 1) { return "REVIEWS"; }
-    if (page == 2) { return "MERGES"; }
-    if (page == 3) { return "BUILDS"; }
-    return "DEPLOYS";
-}
-
-private str Day(i32 day) {
-    if (day == 0) { return "MON"; }
-    if (day == 1) { return "TUE"; }
-    if (day == 2) { return "WED"; }
-    if (day == 3) { return "THU"; }
-    if (day == 4) { return "FRI"; }
-    if (day == 5) { return "SAT"; }
-    return "SUN";
-}
-
-private str DailyCounts(i32 page, bool previous) {
-    if (page == 0) { return previous ? "12 19 24 13 20 05 02" : "16 24 18 32 26 09 04"; }
-    if (page == 1) { return previous ? "05 07 04 08 12 03 01" : "08 04 12 16 11 03 02"; }
-    if (page == 2) { return previous ? "03 05 02 06 08 01 00" : "06 04 08 07 10 02 01"; }
-    if (page == 3) { return previous ? "23 34 31 26 27 09 04" : "28 40 33 46 37 10 06"; }
-    return previous ? "02 04 01 03 02 01 00" : "03 02 05 04 02 00 01";
-}
-
-private i32 Count(str counts, i32 day) {
-    i32 i = day * 3;
-    return (counts[i] - 48) * 10 + counts[i + 1] - 48;
-}
-
-private i64 Glyph(i32 code) {
-    if (code == 48) { return 0x0E11131519110E; }
-    if (code == 49) { return 0x040C040404040E; }
-    if (code == 50) { return 0x0E11010204081F; }
-    if (code == 51) { return 0x1E01010E01011E; }
-    if (code == 52) { return 0x02060A121F0202; }
-    if (code == 53) { return 0x1F10101E01011E; }
-    if (code == 54) { return 0x0E10101E11110E; }
-    if (code == 55) { return 0x1F010204080808; }
-    if (code == 56) { return 0x0E11110E11110E; }
-    if (code == 57) { return 0x0E11110F01010E; }
-    if (code == 65) { return 0x0E11111F111111; }
-    if (code == 66) { return 0x1E11111E11111E; }
-    if (code == 67) { return 0x0F10101010100F; }
-    if (code == 68) { return 0x1E11111111111E; }
-    if (code == 69) { return 0x1F10101E10101F; }
-    if (code == 70) { return 0x1F10101E101010; }
-    if (code == 71) { return 0x0F10101311110F; }
-    if (code == 72) { return 0x1111111F111111; }
-    if (code == 73) { return 0x0E04040404040E; }
-    if (code == 74) { return 0x0702020202120C; }
-    if (code == 75) { return 0x11121418141211; }
-    if (code == 76) { return 0x1010101010101F; }
-    if (code == 77) { return 0x111B1515111111; }
-    if (code == 78) { return 0x11191915131311; }
-    if (code == 79) { return 0x0E11111111110E; }
-    if (code == 80) { return 0x1E11111E101010; }
-    if (code == 81) { return 0x0E11111115120D; }
-    if (code == 82) { return 0x1E11111E141211; }
-    if (code == 83) { return 0x0F10100E01011E; }
-    if (code == 84) { return 0x1F040404040404; }
-    if (code == 85) { return 0x1111111111110E; }
-    if (code == 86) { return 0x11111111110A04; }
-    if (code == 87) { return 0x1111111515150A; }
-    if (code == 88) { return 0x11110A040A1111; }
-    if (code == 89) { return 0x11110A04040404; }
-    if (code == 90) { return 0x1F01020408101F; }
-    if (code == 47) { return 0x01010204081010; }
-    if (code == 45) { return 0x0000001F000000; }
-    return 0;
-}
-
-private void Letter(ref buffer canvas, i32 x, i32 y, i32 code, i32 size, i32 color) {
-    i64 bits = Glyph(code);
-    mut i32 row = 0;
-    while (row < 7) {
-        i32 line = (bits >> (((6 - row) * 8) as i64)) as i32;
-        mut i32 col = 0;
-        while (col < 5) {
-            if ((line & (16 >> col)) != 0) {
-                Graphics.FillRect(ref canvas, x + col * size, y + row * size, size, size, color);
-            }
-            col += 1;
-        }
-        row += 1;
-    }
-}
-
-private void Label(ref buffer canvas, i32 x, i32 y, str text, i32 size, i32 color) {
-    mut i32 i = 0;
-    while (i < Str.Length(text)) {
-        Letter(ref canvas, x + i * 6 * size, y, text[i], size, color);
-        i += 1;
-    }
-}
-
-private void Number(ref buffer canvas, i32 x, i32 y, i32 value, i32 size, i32 color) {
-    mut i32 divisor = 1;
-    while (value / divisor >= 10) { divisor *= 10; }
-    mut i32 pos = x;
-    while (divisor > 0) {
-        Letter(ref canvas, pos, y, 48 + value / divisor % 10, size, color);
-        pos += 6 * size;
-        divisor /= 10;
-    }
-}
-
-private void DrawSidebar(ref buffer canvas, i32 page) {
-    Graphics.FillRect(ref canvas, 0, 0, 220, 536, 0x111F28);
-    Graphics.FillRect(ref canvas, 28, 44, 6, 14, 0x62E8C2);
-    Graphics.FillRect(ref canvas, 38, 30, 6, 28, 0x62E8C2);
-    Graphics.FillRect(ref canvas, 48, 37, 6, 21, 0x62E8C2);
-    Label(ref canvas, 70, 34, "PULSE", 3, 0xEFF8F8);
-    Label(ref canvas, 28, 109, "ACTIVITY", 2, 0x95AEBA);
-    mut i32 item = 0;
-    while (item < 5) {
-        i32 y = 162 + item * 56;
-        bool active = page == item;
-        if (active) { Graphics.FillRect(ref canvas, 16, y - 16, 188, 46, 0x62E8C2); }
-        Number(ref canvas, 32, y, item + 1, 2, active ? 0x124236 : 0x95AEBA);
-        Label(ref canvas, 66, y, Metric(item), 2, active ? 0x0A1920 : 0xD5E4E9);
-        item += 1;
-    }
-    Label(ref canvas, 28, 484, "SAMPLE DATA", 2, 0x95AEBA);
-}
-
-private void DrawChart(ref buffer canvas, str counts, i32 peakDay, i32 peak, i32 accent) {
-    Graphics.FillRect(ref canvas, 252, 222, 676, 286, 0x14252F);
-    Label(ref canvas, 276, 246, "DAILY COUNT", 2, 0xEFF8F8);
-    Graphics.FillRect(ref canvas, 844, 247, 12, 12, 0xFFC36A);
-    Label(ref canvas, 866, 246, "PEAK", 2, 0xFFC36A);
-    mut i32 grid = 0;
-    while (grid < 5) {
-        Graphics.FillRect(ref canvas, 276, 456 - grid * 40, 628, 1, 0x2A414D);
-        grid += 1;
-    }
-    mut i32 day = 0;
-    while (day < 7) {
-        i32 x = 320 + day * 90;
-        i32 value = Count(counts, day);
-        i32 height = peak > 0 ? value * 160 / peak : 0;
-        i32 color = day == peakDay ? 0xFFC36A : accent;
-        Graphics.FillRect(ref canvas, x - 24, 456 - height, 48, height, color);
-        Number(ref canvas, x - (value < 10 ? 5 : 11), 432 - height, value, 2, 0xEFF8F8);
-        Label(ref canvas, x - 17, 474, Day(day), 2, day == peakDay ? color : 0xAEC4CF);
-        day += 1;
-    }
-}
-
-private void DrawDashboard(ref buffer canvas, i32 page, bool previous) {
-    str counts = DailyCounts(page, previous);
-    mut i32 total = 0;
-    mut i32 peak = 0;
-    mut i32 peakDay = 0;
-    mut i32 day = 0;
-    while (day < 7) {
-        i32 value = Count(counts, day);
-        total += value;
-        if (value > peak) {
-            peak = value;
-            peakDay = day;
-        }
-        day += 1;
-    }
-    i32 accent = previous ? 0x9AB9FF : 0x62E8C2;
-    Graphics.Clear(ref canvas, 0x0A151D);
-    DrawSidebar(ref canvas, page);
-    Label(ref canvas, 252, 30, Metric(page), 4, 0xEFF8F8);
-    Label(ref canvas, 822, 38, previous ? "LAST WEEK" : "THIS WEEK", 2, accent);
-    Graphics.FillRect(ref canvas, 252, 86, 676, 1, 0x2A414D);
-    Label(ref canvas, 252, 114, "WEEK TOTAL", 2, 0xAEC4CF);
-    Label(ref canvas, 486, 114, "DAILY HIGH", 2, 0xAEC4CF);
-    Label(ref canvas, 720, 114, "TOP DAY", 2, 0xAEC4CF);
-    Number(ref canvas, 252, 150, total, 6, accent);
-    Number(ref canvas, 486, 150, peak, 6, 0xEFF8F8);
-    Label(ref canvas, 720, 150, Day(peakDay), 6, 0xFFC36A);
-    DrawChart(ref canvas, counts, peakDay, peak, accent);
-    Graphics.FillRect(ref canvas, 0, 536, 960, 1, 0x2A414D);
-    Label(ref canvas, 28, 562, "UP/DOWN", 2, 0xEFF8F8);
-    Label(ref canvas, 124, 562, "SELECT", 2, 0xAEC4CF);
-    Label(ref canvas, 252, 562, "1-5", 2, 0xEFF8F8);
-    Label(ref canvas, 300, 562, "JUMP", 2, 0xAEC4CF);
-    Label(ref canvas, 418, 562, "ENTER/SPACE", 2, 0xEFF8F8);
-    Label(ref canvas, 562, 562, "SWITCH WEEK", 2, 0xAEC4CF);
-    Label(ref canvas, 834, 562, "ESC", 2, 0xEFF8F8);
-    Label(ref canvas, 882, 562, "QUIT", 2, 0xAEC4CF);
-}
-
-private unsafe bool RenderLoop(u64 renderer, u64 texture, ref buffer canvas, bool test) {
-    mut buffer event = Buffer.New(56);
-    mut i32 page = 0;
-    mut bool previous = false;
-    mut i32 frame = 0;
-    while (!test || frame < 3) {
-        mut i32 key = Window.Poll(ref event);
-        while (key != 0) {
-            if (key == -1 || key == 27) { return true; }
-            if (key == 0x40000052) { page = (page + 4) % 5; }
-            if (key == 0x40000051) { page = (page + 1) % 5; }
-            if (key == 13 || key == 32) { previous = !previous; }
-            if (key >= 49 && key <= 53) { page = key - 49; }
-            key = Window.Poll(ref event);
-        }
-        DrawDashboard(ref canvas, page, previous);
-        if (!Window.Present(renderer, texture, in canvas, test)) { return false; }
-        if (test) {
-            frame += 1;
-            page = (page + 1) % 5;
-            previous = !previous;
-        } else {
-            Window.Delay(16);
-        }
-    }
-    return true;
-}
-
-public i32 Main() {
-    bool test = Args.Count() > 0 && Args.Get(0) == "--test";
-    mut buffer canvas = Graphics.Create(960, 600);
-    if (Graphics.Width(in canvas) == 0) {
-        Console.Error("ui: failed to create canvas\\n");
-        return 1;
-    }
-    mut u64 window = 0;
-    mut u64 renderer = 0;
-    mut u64 texture = 0;
-    str title = "Pulse  |  Developer activity";
-    if (!Window.Open(title, in canvas, test, ref window, ref renderer, ref texture)) {
-        Console.Error("ui: SDL2 window initialization failed (install SDL2)\\n");
-        return 1;
-    }
-    mut bool ok = false;
-    unsafe {
-        ok = RenderLoop(renderer, texture, ref canvas, test);
-        Window.Close(ref window, ref renderer, ref texture);
-    }
-    if (!ok) {
-        Console.Error("ui: frame presentation failed\\n");
-        return 1;
-    }
-    if (test) { Console.WriteLine("ui: verified 3 frames at 960x600"); }
-    return 0;
-}
-`,
-          "README.md": commonReadme(
-            this,
-            vars,
-            "```sh\nnifec --target linux-x64 -o build/nife/main src/main.nife\n./build/nife/main --test\n./build/nife/main\n```\n\nUp/Down selects a metric, 1-5 jumps directly to it, Enter or Space switches between this week and last week, and Esc quits. The headless --test run verifies three frames at 960x600.\n\nEdit DailyCounts in src/main.nife to change the sample activity. Each week contains seven two-digit counts separated by spaces, Monday through Sunday.",
-          ),
-        };
-      },
-    },
-    {
       id: "neat-ui",
       name: "Neat UI App",
       category: "Desktop",
-      tagline: "XML + CSS interface with embedded WebFrame web apps.",
-      description: "A declarative desktop UI built with the optional Neat library. Drag elements in the Neat UI Editor, embed websites with WebFrame, and run it as a native app through the OS WebView.",
+      tagline: "Modern XML + CSS desktop app with an embedded WebFrame page.",
+      description: "A polished native window built with the optional Neat library. Design the layout in XML, style it with CSS, embed online pages with WebFrame, and edit everything visually in the Neat UI Editor. app.nwap is the prebuilt WebFrame asset pack that makes the starter run immediately.",
       tone: "accent",
       icon: "layout",
       defaultName: "neat-app",
       requires: "Needs the optional Neat library and the WebFrame helper (WebKitGTK 4.1 on Linux, WebView2 on Windows).",
       modules: ["std", "Neat"],
-      highlights: ["Editable XML layout and CSS", "Live Neat UI Editor", "Embedded WebFrame pages"],
+      highlights: ["XML + CSS layout", "Embedded WebFrame page", "Live visual editor", "Prebuilt app.nwap pack"],
       debuggable: false,
-      runtimeNote: "This preset calls native WebFrame functions through `Neat`, so the source interpreter debugger cannot execute it. Use Run instead.",
+      runtimeNote: "This preset calls native WebFrame functions through \`Neat\`, so the source interpreter debugger cannot execute it. Use Run instead.",
       files(vars) {
         const title = escapeNifeString(vars.title);
         const folder = escapeNifeString(vars.folder);
-        const root = NifeNeat.defaultRoot();
-        root.attrs.title = vars.title;
-        root.attrs.name = vars.title;
-        const app = root.children[0];
-        if (app && app.children && app.children[0]) app.children[0].text = vars.title;
-        const xml = `${NifeNeat.serializeXml(root)}\n`;
-        const css = ".app { gap: 16px; }\nbutton { min-width: 96px; }\n";
+        const xmlText = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+        const css = `.shell { flex: 1; min-height: 0; }
+.sidebar { flex: 0 0 300px; }
+.content { flex: 1; min-height: 0; }
+.content .neat-webview { flex: 1; min-height: 300px; }
+button { min-width: 120px; }
+`;
+        const root = NifeNeat.parseXml(`<ui title="${xmlText(vars.title)}" name="${xmlText(vars.title)}" width="1120" height="720" theme="auto">
+  <row class="shell">
+    <panel class="sidebar">
+      <badge>Neat UI</badge>
+      <heading level="2">${xmlText(vars.title)}</heading>
+      <text muted="true">A native window built from XML and CSS, with an online page embedded through WebFrame.</text>
+      <divider />
+      <label>Quick actions</label>
+      <button id="primary" action="primary" kind="primary">Primary action</button>
+      <button action="close" kind="ghost">Close window</button>
+      <spacer />
+      <text muted="true">Edit src/app.ui.xml and src/app.ui.css in the Neat UI Editor.</text>
+    </panel>
+    <col class="content">
+      <heading level="1">${xmlText(vars.title)}</heading>
+      <text muted="true">The right pane is a live WebFrame website inside the native app shell.</text>
+      <webframe id="site" src="https://example.com" title="WebFrame" toolbar="true" />
+    </col>
+  </row>
+</ui>`);
         const built = NifeNeat.compileUi(root, css);
         const pack = NifeNeat.packBytes([
           { path: "index.html", data: built.html },
@@ -490,100 +191,244 @@ public i32 Main() {
           "src/main.nife": `using std;
 using Neat;
 
+// app.nwap is the WebFrame asset pack (NWPK) read by WebFrame at runtime.
+// Rebuild it from src/app.ui.xml and src/app.ui.css with the Neat UI Editor or:
+//   python3 tools/neat/neat.py build src/app.ui.xml --css src/app.ui.css -o ui --pack app.nwap
 public i32 Main() {
     mut str pack = Args.Get(0);
     if (Str.Length(pack) == 0) { pack = "${folder}/app.nwap"; }
-    return Neat.Run("${title}", 960, 640, pack);
+    return Neat.Run("${title}", 1120, 720, pack);
 }
 `,
           "README.md": commonReadme(
             this,
             vars,
-            `\`app.nwap\` is packed at the workspace root for this starter; pass its path explicitly when running from inside the project folder.
+            `Neat UI App is a declarative desktop UI built from XML and CSS on top of Nife.WebFrame.
 
-\`\`\`sh
-cd ${folder}
-./../build/nife/main app.nwap
-\`\`\`
+## UI pack: app.nwap
 
-Open the project with **Nife: Open UI Editor** to edit \`src/app.ui.xml\` and \`src/app.ui.css\`; the editor repacks \`app.nwap\` when you save.`,
+\`app.nwap\` is the WebFrame asset pack that holds the compiled interface: \`index.html\`, \`app.css\`, \`app.js\`, and the \`neat-frames.json\` option marker. WebFrame reads this pack instead of loading loose files from disk. The preset ships a ready-to-run pack; saving in the Neat UI Editor rewrites \`src/app.ui.xml\`, \`src/app.ui.css\`, and \`app.nwap\`.
+
+- Edit the interface visually with **Nife: Open UI Editor**.
+- Or rebuild the pack from the terminal (run from this folder):
+  \`\`\`sh
+  python3 /path/to/nife/tools/neat/neat.py build src/app.ui.xml --css src/app.ui.css -o ui --pack app.nwap
+  \`\`\`
+- Run from the workspace root with \`./build/nife/main ${folder}/app.nwap\`, or from inside this folder with \`../build/nife/main app.nwap\`.`,
           ),
-          "src/app.ui.xml": xml,
+          "src/app.ui.xml": `${NifeNeat.serializeXml(root)}\n`,
           "src/app.ui.css": css,
           "app.nwap": pack,
         };
       },
     },
     {
-      id: "canvas",
-      name: "Canvas App",
-      category: "Graphics",
-      tagline: "Procedural artwork rendered to an image file.",
-      description: "A dependency-free image generator using the built-in software canvas, fractal noise, color blending, and BMP output. Change the palette or seed and run it again.",
-      tone: "warning",
-      icon: "image",
-      defaultName: "canvas-poster",
-      requires: "Runs anywhere; no graphics driver needed.",
-      modules: ["std", "Color", "Graphics", "Noise"],
-      highlights: ["Software rasterizer", "Procedural noise", "Writes canvas.bmp"],
+      id: "webframe",
+      name: "WebFrame App",
+      category: "Desktop",
+      tagline: "Native WebFrame shell wrapping an online site.",
+      description: "A minimal native window built directly on Nife.WebFrame. The local app.css and app.js chrome surrounds an embedded online website, with a reload action and a prebuilt app.nwap pack. Use it when you want lower-level control than Neat XML markup.",
+      tone: "success",
+      icon: "globe",
+      defaultName: "webframe-shell",
+      requires: "Needs the WebFrame helper (WebKitGTK 4.1 on Linux, WebView2 on Windows).",
+      modules: ["std", "WebFrame"],
+      highlights: ["Direct WebFrame host loop", "Embedded online website", "Editable web/ shell + app.nwap pack"],
+      debuggable: false,
+      runtimeNote: "This preset calls native WebFrame functions, so the source interpreter debugger cannot execute it. Use Run instead.",
       files(vars) {
-        const slug = escapeNifeString(vars.folder);
-        return {
-          "src/main.nife": `namespace ${vars.namespace};
-using std;
-using Color;
-using Graphics;
-using Noise;
-
-private i32 Scene(i32 x, i32 y, i32 width, i32 height) {
-    f64 u = x as f64 / width as f64;
-    f64 v = y as f64 / height as f64;
-    f64 dunes = Noise.Fbm2D(11, u * 3.0, v * 2.0, 5);
-    f64 glow = Noise.Fbm2D(29, u * 1.5 + 3.0, v * 1.5, 3);
-    i32 sky = Color.Blend(0x0B1020, 0x2563EB, ((1.0 - v) * 190.0) as i32);
-    i32 light = Color.Blend(sky, 0xFBBF24, ((glow - 0.35) * 520.0) as i32);
-    i32 terrain = Color.Blend(0x0F766E, 0xFDE68A, (dunes * 220.0) as i32);
-    if (v > 0.52 + (dunes - 0.5) * 0.22) { return terrain; }
-    return light;
+        const title = escapeNifeString(vars.title);
+        const folder = escapeNifeString(vars.folder);
+        const htmlTitle = String(vars.title).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+        const css = `:root { color-scheme: dark; --bg:#10141b; --bar:#171d27; --line:#283243; --text:#e8eef7; --muted:#93a1b5; --accent:#5cc8ff; }
+* { box-sizing: border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display:flex; flex-direction:column; }
+.shell-bar { display:flex; align-items:center; gap:12px; min-height:48px; padding:0 14px; border-bottom:1px solid var(--line); background:var(--bar); }
+.brand { font-weight:600; font-size:14px; }
+.hint { flex:1; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button { appearance:none; height:28px; padding:0 12px; border:1px solid var(--line); border-radius:6px; background:#1b2432; color:var(--text); font:inherit; font-size:12px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+.stage { flex:1; min-height:0; padding:12px; }
+iframe { width:100%; height:100%; border:1px solid var(--line); border-radius:8px; background:#fff; }
+`;
+        const js = `"use strict";
+const frame = document.getElementById("site");
+const reload = document.getElementById("reload");
+if (reload && frame) {
+  reload.addEventListener("click", () => {
+    const src = frame.getAttribute("src") || "https://example.com";
+    frame.setAttribute("src", src);
+  });
 }
+if (window.nife && typeof window.nife.send === "function") {
+  window.nife.send(JSON.stringify({ event: "ready", app: document.title }));
+}
+`;
+        const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${htmlTitle}</title>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="shell-bar">
+  <span class="brand">${htmlTitle}</span>
+  <span class="hint">WebFrame shell · embedded online website</span>
+  <button id="reload" type="button">Reload page</button>
+</header>
+<main class="stage">
+  <iframe id="site" src="https://example.com" title="Embedded website" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" referrerpolicy="no-referrer"></iframe>
+</main>
+</body>
+</html>
+`;
+        const frames = '{"frames":true}\n';
+        const manifest = `${JSON.stringify({ name: vars.title, entry: "index.html", width: 1024, height: 700 }, null, 2)}\n`;
+        const pack = NifeNeat.packBytes([
+          { path: "index.html", data: html },
+          { path: "app.css", data: css },
+          { path: "app.js", data: js },
+          { path: "neat-frames.json", data: frames },
+        ]);
+        return {
+          "src/main.nife": `using std;
+using WebFrame;
 
+// app.nwap is the WebFrame asset pack built from the web/ folder and webframe.json.
 public i32 Main() {
-    str path = Args.Count() > 0 ? Args.Get(0) : "canvas.bmp";
-    if (path == "--help" || path == "-h") {
-        Console.WriteLine("usage: ${slug} [output.bmp]");
-        return 0;
-    }
-    i32 width = 640;
-    i32 height = 360;
-    mut buffer canvas = Graphics.Create(width, height);
-    if (Graphics.Width(in canvas) != width) {
-        Console.Error("canvas: allocation failed\\n");
-        return 1;
-    }
-    mut i32 y = 0;
-    while (y < height) {
-        mut i32 x = 0;
-        while (x < width) {
-            Graphics.SetPixel(ref canvas, x, y, Scene(x, y, width, height));
-            x += 1;
-        }
-        y += 1;
-    }
-    Graphics.FillCircle(ref canvas, 474, 112, 44, 0xFDE68A);
-    Graphics.FillCircle(ref canvas, 474, 112, 34, 0xFEF3C7);
-    if (!Graphics.SaveBmp(in canvas, path)) {
-        Console.Error("canvas: write failed\\n");
-        return 1;
-    }
-    Console.Write("wrote ");
-    Console.WriteLine(path);
-    return 0;
+    mut str pack = Args.Get(0);
+    if (Str.Length(pack) == 0) { pack = "${folder}/app.nwap"; }
+    return WebFrame.Run("${title}", 1024, 700, pack);
 }
 `,
           "README.md": commonReadme(
             this,
             vars,
-            "```sh\nnifec --target linux-x64 -o build/nife/main src/main.nife\n./build/nife/main canvas.bmp\n```\n\nPass `--help` for usage. The default output is `canvas.bmp` in the current directory.",
+            `WebFrame App wraps an online website in a local native shell.
+
+## What is app.nwap?
+
+\`app.nwap\` is the WebFrame asset pack (NWPK container) that holds \`index.html\`, \`app.css\`, \`app.js\`, and \`neat-frames.json\`. WebFrame serves those files from inside the native app using its private \`nife://app/\` scheme, so the app does not need a local HTTP server. \`neat-frames.json\` opts this pack into embedded remote iframe loading while keeping the shell's scripts and styles local.
+
+- Edit files under \`web/\` for the local shell chrome.
+- Rebuild the pack from this folder with \`nifeweb-pack pack . -o app.nwap\`.
+- Run from the workspace root with \`./build/nife/main ${folder}/app.nwap\`, or from here with \`../build/nife/main app.nwap\`.`,
+          ),
+          "webframe.json": manifest,
+          "web/index.html": html,
+          "web/app.css": css,
+          "web/app.js": js,
+          "web/neat-frames.json": frames,
+          "app.nwap": pack,
+        };
+      },
+    },
+    {
+      id: "console",
+      name: "Console App",
+      category: "CLI",
+      tagline: "Typed command-line starter with enums, Result, and match.",
+      description: "A small modern CLI with greet, sum, and help commands. It showcases payload enums, Result error handling, match arms, and deterministic output without external dependencies.",
+      tone: "accent",
+      icon: "terminal",
+      defaultName: "hello-cli",
+      requires: "Runs anywhere with the standard library and opt-in Result module.",
+      modules: ["std", "Result"],
+      highlights: ["Payload enum commands", "Result-based number parsing", "Exhaustive match dispatch"],
+      files(vars) {
+        const slug = escapeNifeString(vars.folder);
+        return {
+          "src/main.nife": `using std;
+using Result;
+
+enum Command {
+    Help,
+    Greet(str),
+    Sum(str, str),
+    Unknown(str),
+}
+
+private void PrintUsage(str app) {
+    Console.Write("usage: ");
+    Console.Write(app);
+    Console.WriteLine(" <greet [name] | sum <a> <b> | help>");
+}
+
+private Command ParseCommand() {
+    i32 count = Args.Count();
+    if (count == 0) { return Command.Greet("world"); }
+    str first = Args.Get(0);
+    if (first == "help" || first == "--help" || first == "-h") { return Command.Help; }
+    if (first == "greet") {
+        if (count >= 2) { return Command.Greet(Args.Get(1)); }
+        return Command.Greet("world");
+    }
+    if (first == "sum") {
+        if (count >= 3) { return Command.Sum(Args.Get(1), Args.Get(2)); }
+        return Command.Unknown("sum needs two numbers");
+    }
+    return Command.Unknown(first);
+}
+
+private Result.Result<i32, str> ParseNumber(str text) {
+    mut i64 value = 0;
+    if (!Str.ParseI64(text, ref value)) {
+        return Result.Result::<i32, str>.Err("expected an integer");
+    }
+    if (value < -2147483647 || value > 2147483647) {
+        return Result.Result::<i32, str>.Err("integer out of range");
+    }
+    return Result.Result::<i32, str>.Ok(value as i32);
+}
+
+private i32 Sum(str app, str left, str right) {
+    Result.Result<i32, str> a = ParseNumber(left);
+    if (a.IsErr()) {
+        Console.Write("error: ");
+        Console.WriteLine(a.ErrOr("invalid number"));
+        return 2;
+    }
+    Result.Result<i32, str> b = ParseNumber(right);
+    if (b.IsErr()) {
+        Console.Write("error: ");
+        Console.WriteLine(b.ErrOr("invalid number"));
+        return 2;
+    }
+    i64 total = (a.UnwrapOr(0) as i64) + (b.UnwrapOr(0) as i64);
+    Console.Write("= ");
+    Console.WriteLine(total);
+    return 0;
+}
+
+public i32 Main() {
+    str app = "${slug}";
+    Command command = ParseCommand();
+    match (command) {
+        Command.Help => { PrintUsage(app); return 0; }
+        Command.Greet(name) => {
+            Console.Write("Hello, ");
+            Console.Write(name);
+            Console.WriteLine("!");
+            return 0;
+        }
+        Command.Sum(left, right) => { return Sum(app, left, right); }
+        Command.Unknown(reason) => {
+            Console.Write("unknown command: ");
+            Console.WriteLine(reason);
+            PrintUsage(app);
+            return 2;
+        }
+    }
+}
+`,
+          "README.md": commonReadme(
+            this,
+            vars,
+            "\`\`\`sh\n./build/nife/main Ada\n# Hello, Ada!\n\n./build/nife/main sum 20 22\n# = 42\n\`\`\`\n\nCommands: \`greet [name]\`, \`sum <a> <b>\`, and \`help\`. Invalid input returns exit code 2 with a clear message.",
           ),
         };
       },
@@ -592,59 +437,119 @@ public i32 Main() {
       id: "data",
       name: "Data Tool",
       category: "CLI",
-      tagline: "Inspect JSON values from the command line.",
-      description: "A compact JSON utility that validates a document, looks up a top-level key, copies the raw value into a buffer, and prints it. A practical base for format converters and report tools.",
+      tagline: "Validate JSON and extract top-level values with typed results.",
+      description: "A compact JSON utility built around payload enums, a Result-backed lookup helper, and Json library validation. Validate documents or print raw top-level values.",
       tone: "success",
       icon: "braces",
-      defaultName: "json-inspector",
-      requires: "Runs anywhere with the standard library and Json module.",
-      modules: ["std", "Json"],
-      highlights: ["JSON validation", "Key lookup", "Buffer slicing"],
+      defaultName: "json-tool",
+      requires: "Runs anywhere with the standard library, Json, and Result modules.",
+      modules: ["std", "Json", "Result"],
+      highlights: ["JSON validation", "Raw value extraction", "Result and match error paths"],
       files(vars) {
         const slug = escapeNifeString(vars.folder);
         return {
-          "src/main.nife": `namespace ${vars.namespace};
-using std;
+          "src/main.nife": `using std;
 using Json;
+using Result;
 
-private void Usage() {
-    Console.Error("usage: ${slug} '<json>' <key>\\n");
+public struct Slice {
+    public i32 Offset;
+    public i32 Length;
 }
 
-public i32 Main() {
-    if (Args.Count() != 2) {
-        Usage();
-        return 2;
+enum Request {
+    Validate(str),
+    Lookup(str, str),
+    Help,
+    Invalid(str),
+}
+
+private void Usage(str app) {
+    Console.Write("usage: ");
+    Console.Write(app);
+    Console.WriteLine(" validate <json> | get <json> <key>");
+}
+
+private Request ParseRequest() {
+    i32 count = Args.Count();
+    if (count == 0) { return Request.Help; }
+    str command = Args.Get(0);
+    if (command == "help" || command == "--help" || command == "-h") { return Request.Help; }
+    if (command == "validate") {
+        if (count == 2) { return Request.Validate(Args.Get(1)); }
+        return Request.Invalid("validate needs one JSON argument");
     }
-    str input = Args.Get(0);
-    str key = Args.Get(1);
+    if (command == "get") {
+        if (count == 3) { return Request.Lookup(Args.Get(1), Args.Get(2)); }
+        return Request.Invalid("get needs JSON and a key");
+    }
+    return Request.Invalid(command);
+}
+
+private Result.Result<Slice, str> FindKey(in buffer source, str key) {
+    mut i32 offset = 0;
+    mut i32 length = 0;
+    if (!Json.TryGet(in source, key, ref offset, ref length)) {
+        return Result.Result::<Slice, str>.Err("key not found");
+    }
+    return Result.Result::<Slice, str>.Ok(Slice(offset, length));
+}
+
+private i32 Lookup(str input, str key) {
     if (!Json.IsValid(input)) {
         Console.Error("invalid JSON\\n");
         return 1;
     }
     buffer source = Str.ToBuffer(input);
-    mut i32 offset = 0;
-    mut i32 length = 0;
-    if (!Json.TryGet(in source, key, ref offset, ref length)) {
-        Console.Error("key not found\\n");
-        return 1;
+    Result.Result<Slice, str> found = FindKey(in source, key);
+    match (found) {
+        Result.Result.Ok(slice) => {
+            mut buffer value = Buffer.New(slice.Length);
+            if (slice.Length > 0 && !Buffer.Copy(in source, slice.Offset, ref value, 0, slice.Length)) {
+                Console.Error("copy failed\\n");
+                return 1;
+            }
+            if (!Console.WriteBytes(in value, slice.Length) || !Console.WriteLine()) {
+                Console.Error("write failed\\n");
+                return 1;
+            }
+            return 0;
+        }
+        Result.Result.Err(message) => {
+            Console.Error(message);
+            Console.Error("\\n");
+            return 1;
+        }
     }
-    mut buffer value = Buffer.New(length);
-    if (length > 0 && !Buffer.Copy(in source, offset, ref value, 0, length)) {
-        Console.Error("copy failed\\n");
-        return 1;
+}
+
+public i32 Main() {
+    str app = "${slug}";
+    Request request = ParseRequest();
+    match (request) {
+        Request.Help => { Usage(app); return 0; }
+        Request.Validate(input) => {
+            if (Json.IsValid(input)) {
+                Console.WriteLine("valid JSON");
+                return 0;
+            }
+            Console.Error("invalid JSON\\n");
+            return 1;
+        }
+        Request.Lookup(input, key) => { return Lookup(input, key); }
+        Request.Invalid(reason) => {
+            Console.Write("error: ");
+            Console.WriteLine(reason);
+            Usage(app);
+            return 2;
+        }
     }
-    if (!Console.WriteBytes(in value, length) || !Console.WriteLine()) {
-        Console.Error("write failed\\n");
-        return 1;
-    }
-    return 0;
 }
 `,
           "README.md": commonReadme(
             this,
             vars,
-            "```sh\nnifec --target linux-x64 -o build/nife/main src/main.nife\n./build/nife/main '{\"name\":\"Nife\",\"version\":1}' name\n# \"Nife\"\n```",
+            "\`\`\`sh\n./build/nife/main validate '{\"name\":\"Nife\",\"version\":1}'\n# valid JSON\n\n./build/nife/main get '{\"name\":\"Nife\",\"version\":1}' name\n# \"Nife\"\n\`\`\`\n\n\`validate\` checks JSON syntax and \`get\` prints the raw top-level value for a key. Both return non-zero with a message on stderr on failure.",
           ),
         };
       },
@@ -653,22 +558,24 @@ public i32 Main() {
       id: "blank",
       name: "Blank App",
       category: "Starter",
-      tagline: "Minimal Main with a single greeting.",
-      description: "The smallest useful Nife program. One namespace, one entry point, and a clear place to start typing your own code.",
+      tagline: "Minimal Main with a compile-time app name.",
+      description: "The smallest useful Nife program: a typed compile-time constant, one entry point, and a clear place to start typing your own code.",
       tone: "secondary",
       icon: "spark",
       defaultName: "nife-app",
       requires: "Runs anywhere with the standard library only.",
       modules: ["std"],
-      highlights: ["One-file starter", "Instant compile", "Clean slate"],
+      highlights: ["Compile-time constant", "One-file starter", "Clean slate"],
       files(vars) {
         const title = escapeNifeString(vars.title);
         return {
-          "src/main.nife": `namespace ${vars.namespace};
-using std;
+          "src/main.nife": `using std;
+
+private const str AppName = "${title}";
 
 public i32 Main() {
-    Console.WriteLine("Hello from ${title}");
+    Console.Write("Hello from ");
+    Console.WriteLine(AppName);
     return 0;
 }
 `,
@@ -1263,7 +1170,7 @@ public i32 Main() {
       const detail = makeEl(documentRef, "aside", "nife-projects-detail");
       setAttr(detail, "aria-label", "Preset details");
       const requirement = makeEl(documentRef, "p", "nife-projects-requirement", preset.debuggable === false
-        ? "Requires SDL2. Debugger unavailable for native calls. Use Run (Ctrl+F5)."
+        ? `${preset.requires} Debugger unavailable for native calls; use Run (Ctrl+F5).`
         : preset.requires);
       const preview = makeEl(documentRef, "div", "nife-projects-preview");
       const previewHead = makeEl(documentRef, "div", "nife-projects-preview-head");

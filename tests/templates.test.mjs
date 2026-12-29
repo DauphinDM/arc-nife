@@ -156,7 +156,7 @@ test("naming helpers and validation enforce safe project folders", () => {
 });
 
 test("every preset renders main and README with unique content", () => {
-  assert.deepEqual(NifeTemplates.PRESETS.map((preset) => preset.id), ["console", "ui", "neat-ui", "canvas", "data", "blank"]);
+  assert.deepEqual(NifeTemplates.PRESETS.map((preset) => preset.id), ["neat-ui", "webframe", "console", "data", "blank"]);
   for (const preset of NifeTemplates.PRESETS) {
     assert.ok(preset.name && preset.tagline && preset.description && preset.icon);
     const files = NifeTemplates.renderPresetFiles(preset.id, "My App");
@@ -167,15 +167,30 @@ test("every preset renders main and README with unique content", () => {
       assert.deepEqual(paths, ["src/main.nife", "README.md", "src/app.ui.xml", "src/app.ui.css", "app.nwap"]);
       assert.ok(files[4].content instanceof Uint8Array);
       assert.equal(Buffer.from(files[4].content.slice(0, 4)).toString("ascii"), "NWPK");
+    } else if (preset.id === "webframe") {
+      assert.deepEqual(paths, ["src/main.nife", "README.md", "webframe.json", "web/index.html", "web/app.css", "web/app.js", "web/neat-frames.json", "app.nwap"]);
+      assert.ok(files[7].content instanceof Uint8Array);
+      assert.equal(Buffer.from(files[7].content.slice(0, 4)).toString("ascii"), "NWPK");
     } else {
       assert.deepEqual(paths, ["src/main.nife", "README.md"]);
     }
     const main = files[0].content;
-    if (preset.id !== "neat-ui") assert.match(main, /namespace MyApp;/);
-    else {
+    if (preset.id === "neat-ui") {
       assert.match(main, /using Neat;/);
-      assert.match(main, /Neat\.Run\("My App", 960, 640, pack\)/);
+      assert.match(main, /Neat\.Run\("My App", 1120, 720, pack\)/);
       assert.match(main, /my-app\/app\.nwap/);
+    } else if (preset.id === "webframe") {
+      assert.match(main, /using WebFrame;/);
+      assert.match(main, /WebFrame\.Run\("My App", 1024, 700, pack\)/);
+      assert.match(main, /my-app\/app\.nwap/);
+    } else if (preset.id === "console") {
+      assert.match(main, /enum Command/);
+      assert.match(main, /Result\.Result::<i32, str>\.Err/);
+    } else if (preset.id === "data") {
+      assert.match(main, /Json\.TryGet/);
+      assert.match(main, /Result\.Result<Slice, str>/);
+    } else {
+      assert.match(main, /private const str AppName = "My App";/);
     }
     assert.ok(!main.includes("${"), `${preset.id} has unresolved template syntax`);
     assert.match(files[1].content, /# My App/);
@@ -185,24 +200,31 @@ test("every preset renders main and README with unique content", () => {
     assert.match(files[1].content, /build\/nife\/main\.exe/);
     assert.doesNotMatch(files[1].content, /-o build\/my-app\b/);
   }
-  const uiPreset = NifeTemplates.getPreset("ui");
-  assert.equal(uiPreset.debuggable, false);
-  const uiMain = NifeTemplates.renderPresetFiles("ui", "My App")[0].content;
-  const uiReadme = NifeTemplates.renderPresetFiles("ui", "My App")[1].content;
-  assert.match(uiMain, /Window\.Open/);
-  assert.match(uiMain, /peak > 0 \? value \* 160 \/ peak : 0/);
-  assert.match(uiReadme, /SDL2/);
-  assert.match(uiReadme, /Use Run instead/);
-  assert.doesNotMatch(uiReadme, /\*\*Debug\*\* \(`F5`\)/);
-  assert.match(NifeTemplates.renderPresetFiles("console", "My App")[1].content, /\*\*Debug\*\* \(`F5`\)/);
-  assert.match(NifeTemplates.renderPresetFiles("data", "My App")[0].content, /Json\.TryGet/);
-  assert.match(NifeTemplates.renderPresetFiles("canvas", "My App")[0].content, /Graphics\.SaveBmp/);
+  const neatPreset = NifeTemplates.getPreset("neat-ui");
+  const webframePreset = NifeTemplates.getPreset("webframe");
+  assert.equal(neatPreset.debuggable, false);
+  assert.equal(webframePreset.debuggable, false);
+  assert.equal(NifeTemplates.getPreset("console").debuggable, undefined);
   const neatFiles = NifeTemplates.renderPresetFiles("neat-ui", "My App");
   assert.match(neatFiles[2].content, /<ui title="My App"/);
   assert.match(neatFiles[2].content, /<heading[^>]*>My App<\/heading>/);
   assert.match(neatFiles[2].content, /<webview/);
-  assert.match(neatFiles[3].content, /\.app \{ gap: 16px; \}/);
+  assert.match(neatFiles[3].content, /\.shell \{ flex: 1; min-height: 0; \}/);
   assert.match(neatFiles[1].content, /native WebFrame functions/);
+  assert.match(neatFiles[1].content, /UI pack: app\.nwap/);
+  assert.match(neatFiles[1].content, /WebFrame asset pack/);
+  assert.doesNotMatch(neatFiles[1].content, /\*\*Debug\*\* \(`F5`\)/);
+  const webFiles = NifeTemplates.renderPresetFiles("webframe", "My App");
+  assert.match(webFiles[2].content, /"name": "My App"/);
+  assert.match(webFiles[3].content, /<iframe[^>]*src="https:\/\/example\.com"/);
+  assert.match(webFiles[3].content, /<link rel="stylesheet" href="app\.css">/);
+  assert.match(webFiles[4].content, /\.shell-bar/);
+  assert.match(webFiles[5].content, /window\.nife\.send/);
+  assert.match(webFiles[1].content, /What is app\.nwap\?/);
+  assert.match(webFiles[1].content, /NWPK container/);
+  assert.doesNotMatch(webFiles[1].content, /\*\*Debug\*\* \(`F5`\)/);
+  assert.match(NifeTemplates.renderPresetFiles("console", "My App")[1].content, /\*\*Debug\*\* \(`F5`\)/);
+  assert.match(NifeTemplates.renderPresetFiles("data", "My App")[0].content, /Json\.TryGet/);
   assert.throws(() => NifeTemplates.renderPresetFiles("unknown", "My App"), /Unknown Nife preset/);
   assert.throws(() => NifeTemplates.renderPresetFiles("blank", "../bad"), /not allowed/);
 });
@@ -303,59 +325,72 @@ test("controller panel lists presets, switches detail, validates names, and crea
     assert.match(textOf(container), new RegExp(preset.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
   const cards = findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("data-preset"));
-  assert.equal(cards.length, 6);
+  assert.equal(cards.length, 5);
   assert.equal(cards[0].getAttribute("aria-pressed"), "true");
   const inputBefore = findAll(container, (node) => node.tagName === "INPUT")[0];
-  assert.equal(inputBefore.value, "hello-cli");
+  assert.equal(inputBefore.value, "neat-app");
 
-  // Switch to UI preset via a focused card click; focus returns to the new selected card.
-  documentRef.activeElement = cards[1];
-  cards[1].focus();
-  cards[1].dispatchEvent("click");
+  // Switch to the WebFrame preset via a focused card click; focus returns to the new selected card.
+  const webframeCard = cards.find((card) => card.getAttribute("data-preset") === "webframe");
+  documentRef.activeElement = webframeCard;
+  webframeCard.focus();
+  webframeCard.dispatchEvent("click");
   await flush();
-  assert.equal(documentRef.activeElement.getAttribute("data-preset"), "ui");
-  assert.match(textOf(container), /SDL2/);
-  assert.match(textOf(container), /Graphics/);
-  assert.match(textOf(container), /Window/);
+  assert.equal(documentRef.activeElement.getAttribute("data-preset"), "webframe");
+  assert.match(textOf(container), /WebKitGTK/);
+  assert.match(textOf(container), /WebView2/);
+  assert.match(textOf(container), /WebKitGTK/);
+  assert.match(textOf(container), /WebView2/);
   assert.match(textOf(container), /Debugger unavailable/);
   const input = findAll(container, (node) => node.tagName === "INPUT")[0];
-  assert.equal(input.value, "ui-dashboard");
-  assert.match(findAll(container, (node) => node.tagName === "CODE")[0].textContent, /namespace UiDashboard;/);
+  assert.equal(input.value, "webframe-shell");
+  assert.match(findAll(container, (node) => node.tagName === "CODE")[0].textContent, /using WebFrame;/);
+
+  // Switch to the console preset for deterministic preview checks.
+  const consoleCard = cards.find((card) => card.getAttribute("data-preset") === "console");
+  documentRef.activeElement = consoleCard;
+  consoleCard.focus();
+  consoleCard.dispatchEvent("click");
+  await flush();
+  assert.equal(documentRef.activeElement.getAttribute("data-preset"), "console");
+  const consoleInput = findAll(container, (node) => node.tagName === "INPUT")[0];
+  assert.equal(consoleInput.value, "hello-cli");
+  assert.match(findAll(container, (node) => node.tagName === "CODE")[0].textContent, /enum Command/);
 
   // Custom name updates destination, validation, and live preview without rebuilding the input.
-  input.value = "existing";
-  input.dispatchEvent("input");
+  consoleInput.value = "existing";
+  consoleInput.dispatchEvent("input");
   await flush(20);
   assert.equal(controller.getState().folderExists, true);
   const createButton = findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("data-role") === "create-project")[0];
   assert.equal(createButton.disabled, true);
   assert.match(textOf(container), /already exists/);
-  assert.match(findAll(container, (node) => node.tagName === "CODE")[0].textContent, /namespace Existing;/);
-  assert.equal(findAll(container, (node) => node.tagName === "INPUT")[0], input, "input is not rebuilt while typing");
+  assert.match(findAll(container, (node) => node.tagName === "CODE")[0].textContent, /str app = "existing";/);
+  assert.equal(findAll(container, (node) => node.tagName === "INPUT")[0], consoleInput, "input is not rebuilt while typing");
 
   // Create a fresh project.
-  input.value = "My Dashboard";
-  input.dispatchEvent("input");
+  consoleInput.value = "My CLI";
+  consoleInput.dispatchEvent("input");
   await flush(20);
   assert.equal(controller.getState().folderExists, false);
-  assert.match(findAll(container, (node) => node.tagName === "CODE")[0].textContent, /namespace MyDashboard;/);
+  assert.match(findAll(container, (node) => node.tagName === "CODE")[0].textContent, /str app = "my-cli";/);
   const createResult = await controller.create();
   assert.equal(createResult.ok, true);
-  assert.equal(createResult.folder, "my-dashboard");
-  assert.deepEqual(calls.created, ["my-dashboard"]);
-  assert.ok(state.files.has("my-dashboard/src/main.nife"));
-  assert.equal(state.activeEditorPath, "my-dashboard/src/main.nife");
-  assert.match(textOf(container), /UI\/UX App created in my-dashboard/);
-  assert.match(textOf(container), /Opened my-dashboard\/src\/main\.nife/);
-  assert.ok(state.notifications.some((entry) => /Created UI\/UX App in my-dashboard/.test(entry.message)));
-  const notification = state.notifications.find((entry) => /Created UI\/UX App/.test(entry.message));
-  assert.deepEqual((notification.options.actions || []).map((action) => action.label), ["Build", "Run"]);
+  assert.equal(createResult.folder, "my-cli");
+  assert.deepEqual(calls.created, ["my-cli"]);
+  assert.ok(state.files.has("my-cli/src/main.nife"));
+  assert.equal(state.activeEditorPath, "my-cli/src/main.nife");
+  assert.match(textOf(container), /Console App created in my-cli/);
+  assert.match(textOf(container), /Opened my-cli\/src\/main\.nife/);
+  assert.ok(state.notifications.some((entry) => /Created Console App in my-cli/.test(entry.message)));
+  const notification = state.notifications.find((entry) => /Created Console App/.test(entry.message));
+  assert.deepEqual((notification.options.actions || []).map((action) => action.label), ["Build", "Run", "Debug"]);
   const successButtons = findAll(container, (node) => node.tagName === "BUTTON" && ["Build", "Run", "Debug"].includes(node.textContent));
-  assert.deepEqual(successButtons.map((button) => button.textContent), ["Build", "Run"]);
+  assert.deepEqual(successButtons.map((button) => button.textContent), ["Build", "Run", "Debug"]);
   for (const button of successButtons) button.dispatchEvent("click");
-  assert.deepEqual(calls.build, ["my-dashboard/src/main.nife"]);
-  assert.deepEqual(calls.run, ["my-dashboard/src/main.nife"]);
-  assert.deepEqual(calls.debug, []);
+  assert.deepEqual(calls.build, ["my-cli/src/main.nife"]);
+  assert.deepEqual(calls.run, ["my-cli/src/main.nife"]);
+  assert.deepEqual(calls.debug, ["my-cli/src/main.nife"]);
 
   // Enter in the name input after success resets for another project instead of duplicate-creating.
   const successInput = findAll(container, (node) => node.tagName === "INPUT")[0];
@@ -380,6 +415,7 @@ test("controller panel lists presets, switches detail, validates names, and crea
 test("editing the project name after success preserves focus and caret", async () => {
   const mock = createMockArc({ files: {} });
   const controller = NifeTemplates.createController(mock.api, {});
+  controller.selectPreset("console");
   const panel = mock.state.panels.get("new-project");
   const documentRef = new FakeDocument();
   const container = documentRef.createElement("div");
@@ -399,7 +435,7 @@ test("editing the project name after success preserves focus and caret", async (
   assert.equal(documentRef.activeElement, next);
   assert.deepEqual([next.selectionStart, next.selectionEnd, next.selectionDirection], [7, 9, "backward"]);
   assert.equal(next.value, "Hello Xcli");
-  assert.match(textOf(container), /namespace HelloXcli;/);
+  assert.match(textOf(container), /str app = "hello-xcli";/);
   assert.doesNotMatch(textOf(container), /created in/);
   controller.dispose();
 });
@@ -407,6 +443,7 @@ test("editing the project name after success preserves focus and caret", async (
 test("project picker previews both files with keyboard tabs, line numbers and early actions", async () => {
   const mock = createMockArc({ files: {} });
   const controller = NifeTemplates.createController(mock.api, {});
+  controller.selectPreset("console");
   const panel = mock.state.panels.get("new-project");
   const documentRef = new FakeDocument();
   const container = documentRef.createElement("div");
@@ -443,8 +480,8 @@ test("project picker previews both files with keyboard tabs, line numbers and ea
   const lines = findAll(preview, (node) => hasClass(node, "nife-projects-line"));
   assert.equal(lines.length, Number.parseInt(findAll(container, (node) => hasClass(node, "nife-projects-preview-lines"))[0].textContent, 10));
   assert.ok(findAll(preview, (node) => hasClass(node, "nife-projects-keyword")).length > 0);
-  assert.equal(lines[0].textContent, "namespace HelloCli;\n");
-  assert.match(lines[0].textContent, /^namespace/);
+  assert.equal(lines[0].textContent, "using std;\n");
+  assert.match(lines[0].textContent, /^using/);
 
   tabs[1].dispatchEvent("click");
   assert.equal(documentRef.activeElement, tabs[1]);
@@ -471,9 +508,8 @@ test("project picker previews both files with keyboard tabs, line numbers and ea
   assert.equal(preview.getAttribute("aria-label"), "src/main.nife");
 
   const beforeLines = findAll(preview, (node) => hasClass(node, "nife-projects-line"));
-  const namespaceLine = beforeLines.find((line) => /^namespace /.test(line.textContent));
-  const usageLine = beforeLines.find((line) => line.textContent.includes("private void Usage"));
-  const namespaceSpan = namespaceLine.children[0];
+  const appLine = beforeLines.find((line) => line.textContent.includes('str app = "hello-cli";'));
+  const usageLine = beforeLines.find((line) => line.textContent.includes("private void PrintUsage"));
   const usageSpan = usageLine.children[0];
   input.value = "My App";
   input.dispatchEvent("input");
@@ -483,10 +519,9 @@ test("project picker previews both files with keyboard tabs, line numbers and ea
   assert.equal(afterLines.length, beforeLines.length);
   assert.equal(afterLines[0], beforeLines[0]);
   assert.equal(findAll(preview, (node) => hasClass(node, "nife-projects-keyword")).length > 0, true);
-  assert.match(usageLine.textContent, /private void Usage/);
+  assert.match(usageLine.textContent, /private void PrintUsage/);
   assert.equal(usageLine.children[0], usageSpan);
-  assert.notEqual(namespaceLine.children[0], namespaceSpan);
-  assert.equal(namespaceLine.textContent, "namespace MyApp;\n");
+  assert.match(appLine.textContent, /str app = "my-app";/);
 
   input.value = "../evil";
   input.dispatchEvent("input");
@@ -547,7 +582,7 @@ test("preset templates compile and run with real nifec", async (t) => {
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, file.content);
     }
-    if (preset.id === "neat-ui") {
+    if (preset.id === "neat-ui" || preset.id === "webframe") {
       const packed = await fs.readFile(path.join(workspace, name, "app.nwap"));
       assert.equal(packed.subarray(0, 4).toString("ascii"), "NWPK");
     }
@@ -557,47 +592,32 @@ test("preset templates compile and run with real nifec", async (t) => {
     ]);
     assert.equal(compiled.code, 0, `${preset.id} compile failed:\n${compiled.stderr}`);
     if (preset.id === "console") {
-      const ran = await run(output, ["Ada"]);
-      assert.equal(ran.code, 0);
-      assert.equal(ran.stdout, "Hello, Ada!\n");
+      const greeted = await run(output, ["greet", "Ada"]);
+      assert.equal(greeted.code, 0, `console greet failed: ${greeted.stderr}`);
+      assert.equal(greeted.stdout, "Hello, Ada!\n");
+      const summed = await run(output, ["sum", "20", "22"]);
+      assert.equal(summed.code, 0, `console sum failed: ${summed.stderr}`);
+      assert.equal(summed.stdout, "= 42\n");
+      const bad = await run(output, ["sum", "x", "1"]);
+      assert.equal(bad.code, 2);
+      assert.equal(bad.stdout, "error: expected an integer\n");
     } else if (preset.id === "blank") {
       const ran = await run(output, []);
       assert.equal(ran.code, 0);
       assert.match(ran.stdout, /^Hello from /);
     } else if (preset.id === "data") {
-      const ran = await run(output, ['{"name":"Nife","version":1}', "name"]);
-      assert.equal(ran.code, 0);
-      assert.equal(ran.stdout, "\"Nife\"\n");
-    } else if (preset.id === "canvas") {
-      const ran = await run(output, ["canvas.bmp"]);
-      assert.equal(ran.code, 0);
-      assert.match(ran.stdout, /wrote canvas\.bmp/);
-      const bytes = await fs.readFile(path.join(workspace, "canvas.bmp"));
-      assert.ok(bytes.length > 1000);
-      assert.equal(bytes.subarray(0, 2).toString("ascii"), "BM");
-    } else if (preset.id === "neat-ui") {
-      // Native WebFrame UI apps compile to a host executable; runtime is covered by Neat/WebFrame tests.
+      const valid = await run(output, ["validate", '{"name":"Nife","version":1}']);
+      assert.equal(valid.code, 0, `data validate failed: ${valid.stderr}`);
+      assert.equal(valid.stdout, "valid JSON\n");
+      const found = await run(output, ["get", '{"name":"Nife","version":1}', "name"]);
+      assert.equal(found.code, 0, `data get failed: ${found.stderr}`);
+      assert.equal(found.stdout, "\"Nife\"\n");
+      const missing = await run(output, ["get", '{"name":"Nife"}', "version"]);
+      assert.equal(missing.code, 1);
+      assert.equal(missing.stderr, "key not found\n");
+    } else if (preset.id === "neat-ui" || preset.id === "webframe") {
+      // Native WebFrame presets compile to a host executable; runtime is covered by Neat/WebFrame tests.
       assert.match(compiled.stderr + compiled.stdout, /^$/);
-    } else if (preset.id === "ui") {
-      const ran = await run(output, ["--test"]);
-      assert.equal(ran.code, 0, `ui template failed: ${ran.stderr}`);
-      assert.match(ran.stdout, /verified 3 frames at 960x600/);
-      const zeroSource = files[0].content.replaceAll(
-        /previous \? "[^"]+" : "[^"]+"/g,
-        'previous ? "00 00 00 00 00 00 00" : "00 00 00 00 00 00 00"',
-      );
-      assert.notEqual(zeroSource, files[0].content);
-      const zeroDir = path.join(workspace, "ui-zero-week");
-      await fs.mkdir(path.join(zeroDir, "src"), { recursive: true });
-      await fs.writeFile(path.join(zeroDir, "src/main.nife"), zeroSource);
-      const zeroOutput = path.join(workspace, "bin-ui-zero");
-      const zeroCompiled = await run(NIFEC, [
-        "--target", "linux-x64", "-o", zeroOutput, "--lib-dir", path.join(workspace, "lib"), "ui-zero-week/src/main.nife",
-      ]);
-      assert.equal(zeroCompiled.code, 0, `zero-week UI compile failed:\n${zeroCompiled.stderr}`);
-      const zeroRan = await run(zeroOutput, ["--test"]);
-      assert.equal(zeroRan.code, 0, `zero-week UI failed: ${zeroRan.stderr}`);
-      assert.match(zeroRan.stdout, /verified 3 frames at 960x600/);
     }
   }
 });
@@ -689,6 +709,7 @@ test("controller ignores preset/name changes and folder switches while creating"
     return originalCreate.call(mock.api.files, pathValue, content);
   };
   const controller = NifeTemplates.createController(mock.api, {});
+  controller.selectPreset("console");
   const panel = mock.state.panels.get("new-project");
   const documentRef = new FakeDocument();
   const container = documentRef.createElement("div");
@@ -705,7 +726,7 @@ test("controller ignores preset/name changes and folder switches while creating"
   assert.equal(changeButton.disabled, true);
   assert.equal(documentRef.activeElement.getAttribute("data-role"), "create-project");
 
-  controller.selectPreset("ui");
+  controller.selectPreset("neat-ui");
   controller.setProjectName("renamed");
   assert.equal(controller.getState().selectedId, "console");
   assert.equal(controller.getState().projectName, "hello-cli");
@@ -748,11 +769,11 @@ test("controller does not show stale success if workspace changes while creating
   assert.equal(result.ok, false);
   assert.equal(controller.getState().success, null);
   assert.match(controller.getState().actionError, /Workspace changed/);
-  assert.doesNotMatch(textOf(container), /created in hello-cli/);
+  assert.doesNotMatch(textOf(container), /created in neat-app/);
   controller.dispose();
 });
 
-test("pure presets expose Debug actions while the SDL2 UI preset does not", async () => {
+test("CLI presets expose Debug actions while native WebFrame presets do not", async () => {
   const mock = createMockArc({ files: {} });
   const calls = { debug: [] };
   const controller = NifeTemplates.createController(mock.api, {

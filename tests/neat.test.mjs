@@ -466,3 +466,40 @@ test("Neat editor detects a workspace-root UI app", async () => {
   assert.equal(controller.getState().root.attrs.title, "Root UI");
   controller.dispose();
 });
+
+
+test("Neat editor puts layers in a movable side panel instead of a center tree", () => {
+  const mock = createMockArc({ files: {} });
+  const doc = new FakeDocument();
+  const controller = NifeNeat.createController(mock.api, { document: doc });
+  const host = doc.createElement("div");
+  controller.mount(host);
+  let nodes = host.walk();
+  assert.equal(nodes.some((node) => node.className.includes("neat-editor-tree-pane")), false);
+  let left = nodes.find((node) => node.getAttribute("data-neat-role") === "left-sidebar");
+  let right = nodes.find((node) => node.getAttribute("data-neat-role") === "right-sidebar");
+  assert.ok(left && right);
+  const panels = (sidebar) => sidebar.children.filter((child) => child.getAttribute("data-panel")).map((child) => child.getAttribute("data-panel"));
+  assert.deepEqual(panels(left), ["palette", "layers"]);
+  assert.deepEqual(panels(right), ["inspector"]);
+  assert.ok(left.walk().some((node) => node.className.includes("neat-editor-tree")));
+  assert.ok(left.walk().some((node) => node.getAttribute("data-drop") === "inside"));
+
+  // Open the layout menu and move Layers to the right, then reorder it above Inspector.
+  nodes.find((node) => node.getAttribute("data-neat-action") === "layout").dispatch("click");
+  let menu = host.walk().find((node) => node.getAttribute("data-neat-role") === "layout-menu");
+  assert.ok(menu);
+  menu.walk().find((node) => node.getAttribute("data-panel") === "layers" && node.getAttribute("data-layout-action") === "move-right").dispatch("click");
+  nodes = host.walk();
+  left = nodes.find((node) => node.getAttribute("data-neat-role") === "left-sidebar");
+  right = nodes.find((node) => node.getAttribute("data-neat-role") === "right-sidebar");
+  assert.deepEqual(panels(left), ["palette"]);
+  assert.deepEqual(panels(right), ["inspector", "layers"]);
+  menu = nodes.find((node) => node.getAttribute("data-neat-role") === "layout-menu");
+  menu.walk().find((node) => node.getAttribute("data-panel") === "layers" && node.getAttribute("data-layout-action") === "up").dispatch("click");
+  assert.deepEqual(controller.getState().panelLayout.right, ["layers", "inspector"]);
+  // Toggle the layout menu closed.
+  host.walk().find((node) => node.getAttribute("data-neat-action") === "layout").dispatch("click");
+  assert.equal(host.walk().some((node) => node.getAttribute("data-neat-role") === "layout-menu"), false);
+  controller.dispose();
+});

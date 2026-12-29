@@ -14,7 +14,7 @@ Write, build, run, and debug [Nife](https://github.com/DauphinDM/nife) programs 
 
 1. [Download the plugin ZIP](https://github.com/DauphinDM/arc-nife/archive/refs/heads/main.zip). In the **Plugins** panel header, select the upload icon (**Import plugin ZIP**), choose the archive, and confirm. The plugin is prebuilt. No extraction or build is needed.
 2. Install the [Nife compiler and libraries](https://github.com/DauphinDM/nife#readme) separately. Open a workspace folder in Arc. If `nifec` isn't in the workspace or on `PATH`, set `compilerPath` under **Settings → Plugins → Nife**.
-3. Open a `.nife` file with a `Main` function, or run **Nife: New Project…** from the command palette and create a **Console App**.
+3. Open a `.nife` file with a `Main` function, or run **Nife: New Project…** from the command palette and create a **Neat UI App**, **WebFrame App**, or **Console App**.
 4. Press `Ctrl+Shift+B` to build or `Ctrl+F5` to build and run. Look for stdout and stderr in the **Nife** output channel. For keyboard input, choose **Nife: Run in Terminal**.
 
 ## Create a project
@@ -23,24 +23,27 @@ Run **Nife: New Project…** from the command palette, or select the **New Nife 
 
 ![New Nife Project with the preset picker, project name, destination, and live file preview](assets/new-project.png)
 
-Arc creates a new folder in the workspace with `src/main.nife` and `README.md`, then opens the main file. It won't overwrite an existing project. **Neat UI App** also writes `src/app.ui.xml`, `src/app.ui.css`, and a ready-to-run `app.nwap` pack.
+Arc creates a new folder in the workspace and opens `src/main.nife`. It won't overwrite an existing project.
 
 | Preset | Starting point | Requirements |
 | --- | --- | --- |
-| Console App | Command-line greeting with arguments and usage text | Standard library |
-| UI/UX App | Pulse, a keyboard-controlled developer activity dashboard | SDL2 at runtime |
-| Neat UI App | XML + CSS interface with embedded WebFrame pages | `Neat` library and WebFrame helper |
-| Canvas App | Procedural noise artwork saved as a BMP | Standard library |
-| Data Tool | JSON validation and top-level key lookup | Standard library and `Json` |
-| Blank App | Minimal `Main` function | Standard library |
+| Neat UI App | Modern XML + CSS desktop UI with an embedded WebFrame page and live Neat UI Editor support | `Neat` library and WebFrame helper |
+| WebFrame App | Native WebFrame shell wrapping an online site with local chrome and reload action | WebFrame helper |
+| Console App | Typed CLI with `greet`, `sum`, and `help` commands using payload enums, `Result`, and `match` | Standard library and `Result` |
+| Data Tool | JSON validation and raw top-level value lookup with `Json` and `Result` | Standard library, `Json`, and `Result` |
+| Blank App | Minimal `Main` with a compile-time constant | Standard library |
 
-### Try the UI/UX App
+### What is `app.nwap`?
 
-Press `Ctrl+F5` to run Pulse, a sample developer activity dashboard. Use `↑` and `↓` or `1`–`5` to choose a metric. Press `Enter` or `Space` to switch between this week and last week and `Esc` to quit.
+`app.nwap` is a **Nife WebFrame asset pack** (NWPK v1 container, `.nwap` extension). It is not an executable and not Nife bytecode: it is a read-only archive holding the compiled web assets for a WebFrame app, such as `index.html`, `app.css`, `app.js`, and the `neat-frames.json` option marker. WebFrame maps the pack and serves its files through the private `nife://app/` scheme, so apps ship with no local HTTP server and no loose web files at runtime.
 
-![Pulse developer activity dashboard with labeled navigation, weekly metrics, and a daily bar chart](assets/ui-app.png)
+- The **Neat UI App** and **WebFrame App** presets ship a ready-to-run `app.nwap` so **Run** works immediately.
+- Saving in the **Neat UI Editor** rewrites the pack.
+- For a standalone WebFrame project, rebuild it from the project folder with `nifeweb-pack pack . -o app.nwap`.
 
-For a headless check, choose **Nife: Run Active File with Arguments…** and enter `--test`. The preset omits the **Debug** action because the interpreter can't execute native SDL2 calls.
+### Try the Neat UI App
+
+Create a **Neat UI App** project, then run it with `Ctrl+F5`. The starter opens a native window with an XML/CSS sidebar and an embedded WebFrame website. Use **Nife: Open UI Editor** (or the toolbar button that appears once a UI app is detected) to edit the layout visually. `src/main.nife` defaults to the generated `app.nwap` pack; pass another pack path as the first argument if you move it.
 
 ## Build a UI with the Neat editor
 
@@ -51,8 +54,9 @@ The editor is optional and does not change existing Nife projects. Arc detects U
 
 Editor features:
 
-- Drag elements from the palette into the structure tree or **directly into the live preview**, or click a palette item to add it inside the selected container. Click elements inside the live preview to select them in the inspector. Supported layout containers are row, column, grid, panel, card, and scroll; text elements are heading, text, label, and badge; controls are button, input, text area, checkbox, select, slider, and progress; media includes image, divider, spacer, and **WebFrame** (`webview`/`webframe`).
-- Select any node to edit its attributes, text, and CSS classes. Reorder with drag-and-drop or the Up/Down buttons, duplicate or remove nodes, and edit app CSS in the same inspector. The live preview updates after edits.
+- **Preview-first layout:** the live preview is the full-height center canvas; Elements, Layers, and Inspector live in side panels. Open **Layout** in the header to move any panel between the left and right sidebars or reorder panels within a sidebar.
+- Drag elements from the palette into the **live preview** or reorder them in the Layers panel, or click a palette item to add it inside the selected container. Click elements inside the live preview to select them in the inspector. Supported layout containers are row, column, grid, panel, card, and scroll; text elements are heading, text, label, and badge; controls are button, input, text area, checkbox, select, slider, and progress; media includes image, divider, spacer, and **WebFrame** (`webview`/`webframe`).
+- Select any node to edit its attributes, text, and CSS classes. Reorder with drag-and-drop or the Up/Down buttons, duplicate or remove nodes, and edit app CSS in the inspector. The live preview updates after edits.
 - Scale the live preview through the device preset dropdown: **App canvas**, desktop/laptop resolutions, tablet portrait/landscape, and phone portrait/landscape presets show their aspect ratio and resolution. The preview scales to fit the pane while preserving aspect ratio. Device presets are data-driven, leaving room for future iPhone and Android specific device groups.
 - A **WebFrame** element embeds an online page (or local asset path) in a sandboxed iframe with `referrerpolicy="no-referrer"` and an optional title/reload bar. Add it more than once to place several independent sites in one native Neat app; each gets its own frame name and loaded event.
 - Enter or confirm the project folder (for example `apps/dashboard`) in the header. **Save** writes `src/app.ui.xml`, `src/app.ui.css`, generated `ui/webframe.json`, `ui/web/{index.html,app.css,app.js,neat-frames.json}`, and `app.nwap`. **Create App** also writes `src/main.nife` using `Neat.Run`, adds a README when one does not exist, refreshes the workspace, and opens the main file.
