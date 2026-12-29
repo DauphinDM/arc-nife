@@ -106,7 +106,7 @@ const NifeTemplates = (() => {
       lines.push(
         "Open `src/main.nife` in Arc, then use **Run** (`Ctrl+F5`) or **Build** (`Ctrl+Shift+B`).",
         "",
-        "This preset calls native SDL2 functions through `Window`, so the source interpreter debugger cannot execute it. Use Run instead.",
+        preset.runtimeNote || "This preset calls native SDL2 functions through `Window`, so the source interpreter debugger cannot execute it. Use Run instead.",
         "",
       );
     } else {
@@ -451,6 +451,65 @@ public i32 Main() {
       },
     },
     {
+      id: "neat-ui",
+      name: "Neat UI App",
+      category: "Desktop",
+      tagline: "XML + CSS interface with embedded WebFrame web apps.",
+      description: "A declarative desktop UI built with the optional Neat library. Drag elements in the Neat UI Editor, embed websites with WebFrame, and run it as a native app through the OS WebView.",
+      tone: "accent",
+      icon: "layout",
+      defaultName: "neat-app",
+      requires: "Needs the optional Neat library and the WebFrame helper (WebKitGTK 4.1 on Linux, WebView2 on Windows).",
+      modules: ["std", "Neat"],
+      highlights: ["Editable XML layout and CSS", "Live Neat UI Editor", "Embedded WebFrame pages"],
+      debuggable: false,
+      runtimeNote: "This preset calls native WebFrame functions through `Neat`, so the source interpreter debugger cannot execute it. Use Run instead.",
+      files(vars) {
+        const title = escapeNifeString(vars.title);
+        const folder = escapeNifeString(vars.folder);
+        const root = NifeNeat.defaultRoot();
+        root.attrs.title = vars.title;
+        root.attrs.name = vars.title;
+        const app = root.children[0];
+        if (app && app.children && app.children[0]) app.children[0].text = vars.title;
+        const xml = `${NifeNeat.serializeXml(root)}\n`;
+        const css = ".app { gap: 16px; }\nbutton { min-width: 96px; }\n";
+        const built = NifeNeat.compileUi(root, css);
+        const pack = NifeNeat.packBytes([
+          { path: "index.html", data: built.html },
+          { path: "app.css", data: built.css },
+          { path: "app.js", data: built.js },
+          { path: "neat-frames.json", data: built.frames },
+        ]);
+        return {
+          "src/main.nife": `using std;
+using Neat;
+
+public i32 Main() {
+    mut str pack = Args.Get(0);
+    if (Str.Length(pack) == 0) { pack = "${folder}/app.nwap"; }
+    return Neat.Run("${title}", 960, 640, pack);
+}
+`,
+          "README.md": commonReadme(
+            this,
+            vars,
+            `\`app.nwap\` is packed at the workspace root for this starter; pass its path explicitly when running from inside the project folder.
+
+\`\`\`sh
+cd ${folder}
+./../build/nife/main app.nwap
+\`\`\`
+
+Open the project with **Nife: Open UI Editor** to edit \`src/app.ui.xml\` and \`src/app.ui.css\`; the editor repacks \`app.nwap\` when you save.`,
+          ),
+          "src/app.ui.xml": xml,
+          "src/app.ui.css": css,
+          "app.nwap": pack,
+        };
+      },
+    },
+    {
       id: "canvas",
       name: "Canvas App",
       category: "Graphics",
@@ -747,7 +806,10 @@ public i32 Main() {
           throw new Error("Workspace changed");
         }
         const target = `${folder}/${file.path}`;
-        if (typeof api.files.create === "function") {
+        if (file.content instanceof Uint8Array) {
+          if (typeof api.files.writeBytes !== "function") throw new Error("The workspace files API does not support binary files.");
+          await api.files.writeBytes(target, file.content);
+        } else if (typeof api.files.create === "function") {
           await api.files.create(target, file.content);
         } else {
           await api.files.write(target, file.content);
@@ -1012,6 +1074,9 @@ public i32 Main() {
       if (typeof opts.onRun === "function") actions.push({ label: "Run", run: () => opts.onRun(result) });
       if (typeof opts.onDebug === "function" && preset.debuggable !== false) {
         actions.push({ label: "Debug", run: () => opts.onDebug(result) });
+      }
+      if (preset.id === "neat-ui" && typeof opts.onOpenUiEditor === "function") {
+        actions.unshift({ label: "Open UI Editor", run: () => opts.onOpenUiEditor(result) });
       }
       notify(`Created ${preset.name} in ${result.folder}. Opened ${result.mainPath}.`, {
         severity: "info",
@@ -1302,7 +1367,11 @@ public i32 Main() {
       copy.appendChild(makeEl(documentRef, "strong", null, `${result.preset.name} created in ${result.folder}`));
       copy.appendChild(makeEl(documentRef, "span", null, `Opened ${result.mainPath}.`));
       const actions = makeEl(documentRef, "div", "nife-projects-success-actions");
-      for (const [label, key, role] of [["Build", "onBuild", "success-build"], ["Run", "onRun", "success-run"], ["Debug", "onDebug", "success-debug"]]) {
+      const successActions = [["Build", "onBuild", "success-build"], ["Run", "onRun", "success-run"], ["Debug", "onDebug", "success-debug"]];
+      if (result.preset.id === "neat-ui" && typeof opts.onOpenUiEditor === "function") {
+        successActions.unshift(["Open UI Editor", "onOpenUiEditor", "success-ui-editor"]);
+      }
+      for (const [label, key, role] of successActions) {
         if (typeof opts[key] !== "function") continue;
         if (key === "onDebug" && result.preset.debuggable === false) continue;
         const button = makeEl(documentRef, "button", "nife-projects-secondary", label);

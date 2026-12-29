@@ -68,7 +68,8 @@ test("activates contributions, language providers, commands, shortcuts and statu
   assert.equal(shortcuts.get("debug.step-out"), "Shift+F11");
   assert.equal(shortcuts.get("debug.stop"), "Shift+F5");
   assert.equal(shortcuts.get("debug.toggle-breakpoint"), "F9");
-  assert.equal(state.actions.length, 5);
+  assert.equal(state.actions.length, 4);
+  assert.equal(state.actions.some((action) => action.id === "ui-editor"), false);
   assert.equal(state.contextMenuItems.length, 3);
   assert.ok(state.statusItems.has("status"));
   assert.equal(state.context.get("arc-nife.enabled"), true);
@@ -83,12 +84,10 @@ test("activates contributions, language providers, commands, shortcuts and statu
   assert.ok(newAction);
   newAction.onClick();
   assert.equal(state.openedPanels.filter((id) => id === "new-project").length, 2);
+  // Without a UI app, the editor command routes into New Project instead of creating a blank editor.
   await state.commands.get("arc-nife:ui-editor").run();
-  assert.ok(state.openedPanels.includes("ui-editor"));
-  const uiAction = state.actions.find((action) => action.id === "ui-editor");
-  assert.ok(uiAction);
-  uiAction.onClick();
-  assert.equal(state.openedPanels.filter((id) => id === "ui-editor").length, 2);
+  assert.equal(state.openedPanels.filter((id) => id === "new-project").length, 3);
+  assert.equal(state.openedPanels.includes("ui-editor"), false);
 });
 
 test("toolbar uses distinct themed icons, shows shortcuts and releases icons", async () => {
@@ -99,12 +98,12 @@ test("toolbar uses distinct themed icons, shows shortcuts and releases icons", a
     return () => icons.delete(name);
   };
   const cleanup = await activate(api);
-  assert.equal(new Set(state.actions.map(({ icon }) => icons.get(icon))).size, 5);
+  assert.equal(new Set(state.actions.map(({ icon }) => icons.get(icon))).size, 4);
   for (const { id, label, title, icon } of state.actions) {
     assert.match(icons.get(icon), /stroke="currentColor"/);
     assert.match(icons.get(icon), /<path\b[^>]*fill="none"/);
     assert.match(label, /Nife/);
-    if (id === "new-project" || id === "ui-editor") continue;
+    if (id === "new-project") continue;
     const command = id === "debug" ? "debug.start" : id;
     const binding = state.keybindings.find(({ commandId }) => commandId === command);
     assert.ok(title.includes(`(${binding.shortcut})`));
@@ -118,9 +117,38 @@ test("toolbar keeps built-in icons when registration is unavailable or fails", a
     const { api, state } = setup();
     api.icons = icons;
     const cleanup = await activate(api);
-    assert.deepEqual(state.actions.map(({ icon }) => icon), ["puzzle", "puzzle", "globe", "server", "layout"]);
+    assert.deepEqual(state.actions.map(({ icon }) => icon), ["puzzle", "puzzle", "globe", "server"]);
     cleanup();
   }
+});
+
+test("shows UI editor toolbar action only when a UI app exists and opens the detected project", async () => {
+  const { api, state } = setup({
+    files: {
+      "demo/src/app.ui.xml": '<ui title="Detected UI" width="800" height="600"><col><heading level="1">Detected</heading></col></ui>',
+      "demo/src/app.ui.css": ".app { gap: 8px; }\n",
+      "demo/src/main.nife": 'using Neat;\npublic i32 Main() => Neat.Run("Detected UI", 800, 600, "demo/app.nwap");\n',
+    },
+  });
+  const cleanup = await activate(api);
+  assert.equal(state.actions.length, 5);
+  const uiAction = state.actions.find((action) => action.id === "ui-editor");
+  assert.ok(uiAction, "UI editor action registered for detected UI app");
+  assert.equal(uiAction.label, "Nife UI Editor");
+  await state.commands.get("arc-nife:ui-editor").run();
+  assert.ok(state.openedPanels.includes("ui-editor"));
+  uiAction.onClick();
+  await tick(20);
+  assert.equal(state.openedPanels.filter((id) => id === "ui-editor").length, 2);
+
+  // Removing the UI app on workspace change hides the stale toolbar action via injected CSS.
+  state.files.delete("demo/src/app.ui.xml");
+  api.workspace = "/other";
+  state.workspace = "/other";
+  for (const handler of state.eventHandlers.get("workspace:changed") ?? []) handler({ path: "/other" });
+  await tick(30);
+  assert.ok(state.styles.some((css) => css.includes('[data-toolbar-id="arc-nife:ui-editor"]')));
+  cleanup();
 });
 
 test("registers the Nife file icon and ignores unsupported registers", async () => {

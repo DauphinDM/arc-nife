@@ -156,13 +156,27 @@ test("naming helpers and validation enforce safe project folders", () => {
 });
 
 test("every preset renders main and README with unique content", () => {
-  assert.deepEqual(NifeTemplates.PRESETS.map((preset) => preset.id), ["console", "ui", "canvas", "data", "blank"]);
+  assert.deepEqual(NifeTemplates.PRESETS.map((preset) => preset.id), ["console", "ui", "neat-ui", "canvas", "data", "blank"]);
   for (const preset of NifeTemplates.PRESETS) {
     assert.ok(preset.name && preset.tagline && preset.description && preset.icon);
     const files = NifeTemplates.renderPresetFiles(preset.id, "My App");
-    assert.deepEqual(files.map((file) => file.path), ["src/main.nife", "README.md"]);
+    const paths = files.map((file) => file.path);
+    assert.equal(paths[0], "src/main.nife");
+    assert.equal(paths[1], "README.md");
+    if (preset.id === "neat-ui") {
+      assert.deepEqual(paths, ["src/main.nife", "README.md", "src/app.ui.xml", "src/app.ui.css", "app.nwap"]);
+      assert.ok(files[4].content instanceof Uint8Array);
+      assert.equal(Buffer.from(files[4].content.slice(0, 4)).toString("ascii"), "NWPK");
+    } else {
+      assert.deepEqual(paths, ["src/main.nife", "README.md"]);
+    }
     const main = files[0].content;
-    assert.match(main, /namespace MyApp;/);
+    if (preset.id !== "neat-ui") assert.match(main, /namespace MyApp;/);
+    else {
+      assert.match(main, /using Neat;/);
+      assert.match(main, /Neat\.Run\("My App", 960, 640, pack\)/);
+      assert.match(main, /my-app\/app\.nwap/);
+    }
     assert.ok(!main.includes("${"), `${preset.id} has unresolved template syntax`);
     assert.match(files[1].content, /# My App/);
     assert.match(files[1].content, new RegExp(preset.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
@@ -183,6 +197,12 @@ test("every preset renders main and README with unique content", () => {
   assert.match(NifeTemplates.renderPresetFiles("console", "My App")[1].content, /\*\*Debug\*\* \(`F5`\)/);
   assert.match(NifeTemplates.renderPresetFiles("data", "My App")[0].content, /Json\.TryGet/);
   assert.match(NifeTemplates.renderPresetFiles("canvas", "My App")[0].content, /Graphics\.SaveBmp/);
+  const neatFiles = NifeTemplates.renderPresetFiles("neat-ui", "My App");
+  assert.match(neatFiles[2].content, /<ui title="My App"/);
+  assert.match(neatFiles[2].content, /<heading[^>]*>My App<\/heading>/);
+  assert.match(neatFiles[2].content, /<webview/);
+  assert.match(neatFiles[3].content, /\.app \{ gap: 16px; \}/);
+  assert.match(neatFiles[1].content, /native WebFrame functions/);
   assert.throws(() => NifeTemplates.renderPresetFiles("unknown", "My App"), /Unknown Nife preset/);
   assert.throws(() => NifeTemplates.renderPresetFiles("blank", "../bad"), /not allowed/);
 });
@@ -216,6 +236,43 @@ test("createProject writes files once, opens main, and refuses existing folders"
   assert.match(denied.error, /Open a workspace folder/);
 });
 
+test("Neat UI preset writes a runnable project and offers Open UI Editor callbacks", async () => {
+  const mock = createMockArc({ files: {} });
+  const created = await NifeTemplates.createProject(mock.api, { presetId: "neat-ui", projectName: "Neat Demo" });
+  assert.equal(created.ok, true);
+  assert.equal(created.folder, "neat-demo");
+  assert.deepEqual(created.files, [
+    "neat-demo/src/main.nife",
+    "neat-demo/README.md",
+    "neat-demo/src/app.ui.xml",
+    "neat-demo/src/app.ui.css",
+    "neat-demo/app.nwap",
+  ]);
+  assert.ok(mock.state.files.has("neat-demo/app.nwap"));
+  assert.equal(mock.state.activeEditorPath, "neat-demo/src/main.nife");
+
+  const mock2 = createMockArc({ files: {} });
+  const calls = { ui: [] };
+  const controller = NifeTemplates.createController(mock2.api, {
+    onOpenUiEditor: (result) => calls.ui.push(result.folder),
+  });
+  const documentRef = new FakeDocument();
+  const container = documentRef.createElement("div");
+  mock2.state.panels.get("new-project").mount(container);
+  controller.selectPreset("neat-ui");
+  const result = await controller.create();
+  assert.equal(result.ok, true);
+  assert.match(textOf(container), /Neat UI App created in neat-app/);
+  const successButton = findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("data-role") === "success-ui-editor")[0];
+  assert.ok(successButton);
+  assert.equal(successButton.textContent, "Open UI Editor");
+  successButton.dispatchEvent("click");
+  assert.deepEqual(calls.ui, ["neat-app"]);
+  const notification = mock2.state.notifications.find((entry) => /Created Neat UI App/.test(entry.message));
+  assert.deepEqual((notification.options.actions || []).map((action) => action.label), ["Open UI Editor"]);
+  controller.dispose();
+});
+
 test("controller panel lists presets, switches detail, validates names, and creates a project", async () => {
   const mock = createMockArc({
     files: { "existing/README.md": "keep me" },
@@ -246,7 +303,7 @@ test("controller panel lists presets, switches detail, validates names, and crea
     assert.match(textOf(container), new RegExp(preset.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
   const cards = findAll(container, (node) => node.tagName === "BUTTON" && node.getAttribute("data-preset"));
-  assert.equal(cards.length, 5);
+  assert.equal(cards.length, 6);
   assert.equal(cards[0].getAttribute("aria-pressed"), "true");
   const inputBefore = findAll(container, (node) => node.tagName === "INPUT")[0];
   assert.equal(inputBefore.value, "hello-cli");
@@ -490,6 +547,10 @@ test("preset templates compile and run with real nifec", async (t) => {
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, file.content);
     }
+    if (preset.id === "neat-ui") {
+      const packed = await fs.readFile(path.join(workspace, name, "app.nwap"));
+      assert.equal(packed.subarray(0, 4).toString("ascii"), "NWPK");
+    }
     const output = path.join(workspace, `bin-${preset.id}`);
     const compiled = await run(NIFEC, [
       "--target", "linux-x64", "-o", output, "--lib-dir", path.join(workspace, "lib"), `${name}/src/main.nife`,
@@ -514,6 +575,9 @@ test("preset templates compile and run with real nifec", async (t) => {
       const bytes = await fs.readFile(path.join(workspace, "canvas.bmp"));
       assert.ok(bytes.length > 1000);
       assert.equal(bytes.subarray(0, 2).toString("ascii"), "BM");
+    } else if (preset.id === "neat-ui") {
+      // Native WebFrame UI apps compile to a host executable; runtime is covered by Neat/WebFrame tests.
+      assert.match(compiled.stderr + compiled.stdout, /^$/);
     } else if (preset.id === "ui") {
       const ran = await run(output, ["--test"]);
       assert.equal(ran.code, 0, `ui template failed: ${ran.stderr}`);

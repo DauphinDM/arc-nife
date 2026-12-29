@@ -25,6 +25,7 @@ class FakeNode {
     this.className = "";
     this._text = "";
     this.value = "";
+    this.style = {};
     this.selected = false;
     this.classList = {
       add: (...names) => { const set = new Set(this.className.split(/\s+/).filter(Boolean)); for (const n of names) set.add(n); this.className = [...set].join(" "); },
@@ -367,5 +368,101 @@ test("Neat editor loads existing XML/CSS and rejects invalid imports", async () 
   assert.equal(controller.getState().root.attrs.title, "Loaded");
   assert.match(controller.getState().css, /color: blue/);
   assert.equal(controller.addElement("text").tag, "text");
+  controller.dispose();
+});
+
+
+test("Neat preview enables visual keys and device aspect/resolution presets", () => {
+  const root = NifeNeat.defaultRoot();
+  const plain = NifeNeat.compileUi(root, "");
+  assert.doesNotMatch(plain.html, /data-neat-preview-key/);
+  const preview = NifeNeat.compileUi(root, "", {}, { preview: true });
+  assert.match(preview.html, /<main id="neat-root" data-neat-preview-key="/);
+  assert.equal((preview.html.match(/data-neat-preview-key=/g) ?? []).length >= 6, true);
+  assert.equal(NifeNeat.aspectLabel(1920, 1080), "16:9");
+  assert.equal(NifeNeat.aspectLabel(960, 640), "3:2");
+  const ids = NifeNeat.DEVICE_PRESETS.map((preset) => preset.id);
+  for (const id of ["app", "desktop-1920", "laptop-1366", "tablet-1024", "mobile-390"]) assert.ok(ids.includes(id), `missing device ${id}`);
+  for (const preset of NifeNeat.DEVICE_PRESETS) {
+    assert.ok(preset.label && preset.group && preset.platform && preset.aspect);
+    if (preset.id !== "app") assert.ok(preset.width > 0 && preset.height > 0);
+  }
+
+  const mock = createMockArc({ files: {} });
+  const doc = new FakeDocument();
+  const controller = NifeNeat.createController(mock.api, { document: doc });
+  const host = doc.createElement("div");
+  controller.mount(host);
+  let nodes = host.walk();
+  const deviceSelect = nodes.find((node) => node.getAttribute("data-neat-role") === "device");
+  assert.ok(deviceSelect);
+  const options = deviceSelect.walk().filter((node) => node.tagName === "OPTION");
+  assert.equal(options.length, NifeNeat.DEVICE_PRESETS.length);
+  assert.ok(deviceSelect.walk().some((node) => node.tagName === "OPTGROUP"));
+  assert.equal(options.find((option) => option.selected).getAttribute("value"), "app");
+  const frame = () => host.walk().find((node) => node.tagName === "IFRAME" && node.className.includes("neat-editor-preview"));
+  assert.equal(frame().getAttribute("sandbox"), "allow-same-origin");
+  assert.equal(frame().style.width, "960px");
+  assert.equal(frame().style.height, "640px");
+  const srcdoc = frame().getAttribute("srcdoc");
+  assert.match(srcdoc, /data-neat-preview-key=/);
+  assert.match(srcdoc, /\.neat-webview \.neat-webview-frame\{pointer-events:none!important\}/);
+  assert.match(srcdoc, /outline:2px solid #58c7ff!important/);
+  deviceSelect.value = "tablet-1024";
+  deviceSelect.dispatch("change");
+  nodes = host.walk();
+  assert.equal(controller.getState().devicePreset, "tablet-1024");
+  assert.equal(frame().style.width, "1024px");
+  assert.equal(frame().style.height, "768px");
+  const newSelect = nodes.find((node) => node.getAttribute("data-neat-role") === "device");
+  assert.equal(newSelect.walk().find((node) => node.tagName === "OPTION" && node.selected).getAttribute("value"), "tablet-1024");
+  controller.dispose();
+});
+
+test("Neat editor detects workspace UI apps, auto-loads them, and ignores non-UI projects", async () => {
+  const mock = createMockArc({ files: {
+    "apps/detected/src/app.ui.xml": '<ui title="Detected UI" width="800" height="600"><col><text>Loaded from workspace</text></col></ui>',
+    "apps/detected/src/app.ui.css": ".detected { color: red; }",
+    "apps/detected/src/main.nife": 'using Neat; public i32 Main() => Neat.Run("Detected UI", 800, 600, "apps/detected/app.nwap");',
+    "plain/src/main.nife": "using std; public i32 Main() => 0;",
+  } });
+  const doc = new FakeDocument();
+  const controller = NifeNeat.createController(mock.api, { document: doc });
+  assert.deepEqual(await controller.detectProject(), ["apps/detected"]);
+  const detected = await controller.refreshProjectDetection();
+  assert.equal(detected.has, true);
+  assert.equal(detected.projectPath, "apps/detected");
+  assert.equal(controller.hasUiProject(), true);
+  assert.equal(controller.getState().projectPath, "apps/detected");
+  assert.equal(controller.getState().root.attrs.title, "Detected UI");
+  assert.match(controller.getState().css, /color: red/);
+  assert.equal(controller.getState().dirty, false);
+
+  // Explicit openProject points the editor at the chosen app.
+  mock.state.files.set("apps/second/src/app.ui.xml", { text: '<ui title="Second"><col><text>Second</text></col></ui>', mtime: 1 });
+  const opened = await controller.openProject("apps/second");
+  assert.equal(opened.has, true);
+  assert.equal(controller.getState().projectPath, "apps/second");
+  assert.equal(controller.getState().root.attrs.title, "Second");
+  assert.ok(mock.state.openedPanels.includes("ui-editor"));
+
+  // No UI files => no detected project.
+  for (const key of [...mock.state.files.keys()]) if (key.includes("app.ui.xml")) mock.state.files.delete(key);
+  const none = await controller.refreshProjectDetection();
+  assert.equal(none.has, false);
+  assert.equal(controller.hasUiProject(), false);
+  controller.dispose();
+});
+
+test("Neat editor detects a workspace-root UI app", async () => {
+  const mock = createMockArc({ files: {
+    "src/app.ui.xml": '<ui title="Root UI"><col><heading level="1">Root</heading></col></ui>',
+    "src/app.ui.css": ".app { gap: 6px; }",
+  } });
+  const controller = NifeNeat.createController(mock.api, { document: new FakeDocument() });
+  const result = await controller.refreshProjectDetection();
+  assert.equal(result.has, true);
+  assert.deepEqual(controller.listUiProjects(), [""]);
+  assert.equal(controller.getState().root.attrs.title, "Root UI");
   controller.dispose();
 });

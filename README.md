@@ -23,12 +23,13 @@ Run **Nife: New Project…** from the command palette, or select the **New Nife 
 
 ![New Nife Project with the preset picker, project name, destination, and live file preview](assets/new-project.png)
 
-Arc creates a new folder in the workspace with `src/main.nife` and `README.md`, then opens the main file. It won't overwrite an existing project.
+Arc creates a new folder in the workspace with `src/main.nife` and `README.md`, then opens the main file. It won't overwrite an existing project. **Neat UI App** also writes `src/app.ui.xml`, `src/app.ui.css`, and a ready-to-run `app.nwap` pack.
 
 | Preset | Starting point | Requirements |
 | --- | --- | --- |
 | Console App | Command-line greeting with arguments and usage text | Standard library |
 | UI/UX App | Pulse, a keyboard-controlled developer activity dashboard | SDL2 at runtime |
+| Neat UI App | XML + CSS interface with embedded WebFrame pages | `Neat` library and WebFrame helper |
 | Canvas App | Procedural noise artwork saved as a BMP | Standard library |
 | Data Tool | JSON validation and top-level key lookup | Standard library and `Json` |
 | Blank App | Minimal `Main` function | Standard library |
@@ -43,12 +44,18 @@ For a headless check, choose **Nife: Run Active File with Arguments…** and ent
 
 ## Build a UI with the Neat editor
 
-Select **Nife UI Editor** on the toolbar, or run **Nife: Open UI Editor** from the command palette. The editor is optional and does not change existing Nife projects.
+The editor is optional and does not change existing Nife projects. Arc detects UI apps in the workspace by their `<folder>/src/app.ui.xml` layout:
 
-- Drag elements from the palette into the tree, or click a palette item to add it inside the selected container. Supported layout containers are row, column, grid, panel, card, and scroll; text elements are heading, text, label, and badge; controls are button, input, text area, checkbox, select, slider, and progress; media includes image, divider, spacer, and **WebFrame** (`webview`/`webframe`).
+- **Existing UI app detected:** the **Nife UI Editor** toolbar icon appears and opens the detected project automatically with its XML, CSS, and live preview loaded. Workspace folders and `app.ui.xml` changes are rescanned automatically.
+- **No UI app detected:** no separate UI Editor toolbar button is added. Use **Nife: New Project…** and choose the **Neat UI App** preset; **Nife: Open UI Editor** also routes there. After creating the project, use **Open UI Editor** in the success banner or click the newly added toolbar button.
+
+Editor features:
+
+- Drag elements from the palette into the structure tree or **directly into the live preview**, or click a palette item to add it inside the selected container. Click elements inside the live preview to select them in the inspector. Supported layout containers are row, column, grid, panel, card, and scroll; text elements are heading, text, label, and badge; controls are button, input, text area, checkbox, select, slider, and progress; media includes image, divider, spacer, and **WebFrame** (`webview`/`webframe`).
 - Select any node to edit its attributes, text, and CSS classes. Reorder with drag-and-drop or the Up/Down buttons, duplicate or remove nodes, and edit app CSS in the same inspector. The live preview updates after edits.
+- Scale the live preview through the device preset dropdown: **App canvas**, desktop/laptop resolutions, tablet portrait/landscape, and phone portrait/landscape presets show their aspect ratio and resolution. The preview scales to fit the pane while preserving aspect ratio. Device presets are data-driven, leaving room for future iPhone and Android specific device groups.
 - A **WebFrame** element embeds an online page (or local asset path) in a sandboxed iframe with `referrerpolicy="no-referrer"` and an optional title/reload bar. Add it more than once to place several independent sites in one native Neat app; each gets its own frame name and loaded event.
-- Enter an optional project folder (for example `apps/dashboard`) in the header. **Save** writes `src/app.ui.xml`, `src/app.ui.css`, generated `ui/webframe.json`, `ui/web/{index.html,app.css,app.js,neat-frames.json}`, and `app.nwap`. **Create App** also writes `src/main.nife` using `Neat.Run`, adds a README when one does not exist, refreshes the workspace, and opens the main file.
+- Enter or confirm the project folder (for example `apps/dashboard`) in the header. **Save** writes `src/app.ui.xml`, `src/app.ui.css`, generated `ui/webframe.json`, `ui/web/{index.html,app.css,app.js,neat-frames.json}`, and `app.nwap`. **Create App** also writes `src/main.nife` using `Neat.Run`, adds a README when one does not exist, refreshes the workspace, and opens the main file.
 
 Build and run the generated app with the normal Nife commands once the Nife compiler/toolchain includes the optional `Neat` library and WebFrame helper. The generated `app.nwap` contains the generated HTML/CSS/JS and the `neat-frames.json` marker that opts the WebFrame helper into remote iframe loading while keeping parent `connect-src` and other WebFrame protections strict.
 

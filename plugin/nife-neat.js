@@ -26,6 +26,31 @@ const NifeNeat = (() => {
     { tag: "webview", label: "WebFrame", group: "Media" },
   ];
   const PALETTE_BY_TAG = Object.fromEntries(PALETTE.map((entry) => [entry.tag, entry]));
+  // Preview device presets. `platform` leaves room for future iOS/Android-specific
+  // device groups; adding a preset only requires another entry here.
+  const DEVICE_PRESETS = [
+    { id: "app", label: "App canvas", group: "App", aspect: "auto", width: null, height: null, platform: "app" },
+    { id: "desktop-1920", label: "Desktop FHD", group: "Desktop", aspect: "16:9", width: 1920, height: 1080, platform: "desktop" },
+    { id: "desktop-2560", label: "Desktop QHD", group: "Desktop", aspect: "16:9", width: 2560, height: 1440, platform: "desktop" },
+    { id: "desktop-1440", label: "Desktop 16:10", group: "Desktop", aspect: "16:10", width: 1440, height: 900, platform: "desktop" },
+    { id: "desktop-1280", label: "Desktop WXGA", group: "Desktop", aspect: "16:10", width: 1280, height: 800, platform: "desktop" },
+    { id: "laptop-1366", label: "Laptop HD", group: "Laptop", aspect: "16:9", width: 1366, height: 768, platform: "desktop" },
+    { id: "laptop-1280", label: "Laptop 720p", group: "Laptop", aspect: "16:9", width: 1280, height: 720, platform: "desktop" },
+    { id: "tablet-1024", label: "Tablet landscape", group: "Tablet", aspect: "4:3", width: 1024, height: 768, platform: "tablet" },
+    { id: "tablet-768", label: "Tablet portrait", group: "Tablet", aspect: "3:4", width: 768, height: 1024, platform: "tablet" },
+    { id: "mobile-390", label: "Phone portrait", group: "Mobile", aspect: "19.5:9", width: 390, height: 844, platform: "mobile" },
+    { id: "mobile-360", label: "Phone compact", group: "Mobile", aspect: "9:20", width: 360, height: 800, platform: "mobile" },
+    { id: "mobile-landscape", label: "Phone landscape", group: "Mobile", aspect: "19.5:9", width: 844, height: 390, platform: "mobile" },
+  ];
+  const DEVICE_PRESETS_BY_ID = Object.fromEntries(DEVICE_PRESETS.map((entry) => [entry.id, entry]));
+  function aspectLabel(width, height) {
+    const w = Math.round(Math.abs(Number(width) || 0));
+    const h = Math.round(Math.abs(Number(height) || 0));
+    if (!w || !h) return "auto";
+    const gcd = (a, b) => b ? gcd(b, a % b) : a;
+    const divisor = gcd(w, h) || 1;
+    return `${w / divisor}:${h / divisor}`;
+  }
   const ALLOWED_ATTRS = {
     row: new Set(["id", "class", "aria-label"]), col: new Set(["id", "class", "aria-label"]),
     panel: new Set(["id", "class", "aria-label"]), card: new Set(["id", "class", "aria-label"]),
@@ -436,7 +461,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     return text;
   }
 
-  function renderElement(node, seenIds, counter) {
+  function renderElement(node, seenIds, counter, preview = false) {
     const originalTag = node.tag;
     const tag = originalTag === "webframe" ? "webview" : originalTag;
     if (tag === "option") throw new Error("<option> is only valid inside <select>");
@@ -459,7 +484,9 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     const common = (extraClasses = [], more = {}) => {
       const all = [...classes];
       for (const name of extraClasses) if (!all.includes(name)) all.push(name);
-      const parts = [`data-neat-id="${esc(eventId)}"`, `class="${esc(all.join(" "))}"`];
+      const parts = [`data-neat-id="${esc(eventId)}"`];
+      if (preview && node.key) parts.push(`data-neat-preview-key="${esc(node.key)}"`);
+      parts.push(`class="${esc(all.join(" "))}"`);
       if (id) parts.push(`id="${esc(id)}"`);
       for (const [key, value] of Object.entries(more)) {
         if (value !== undefined && value !== null && value !== false) parts.push(`${key}="${esc(value)}"`);
@@ -470,7 +497,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       return parts.join(" ");
     };
     const plainText = () => esc(text);
-    const renderChildren = () => children.map((child) => renderElement(child, seenIds, counter)).join("\n");
+    const renderChildren = () => children.map((child) => renderElement(child, seenIds, counter, preview)).join("\n");
 
     if (["row", "col", "panel", "card", "scroll"].includes(tag)) {
       if (text) throw new Error(`<${tag}> cannot contain loose text`);
@@ -563,7 +590,8 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       const inner = Object.entries(more)
         .filter(([, value]) => value !== undefined && value !== null && value !== false)
         .map(([key, value]) => `${key}="${esc(value)}"`).join(" ");
-      return `<label class="neat-check"><input data-neat-id="${esc(eventId)}" class="neat-input" ${inner}><span>${plainText()}</span></label>`;
+      const previewAttr = preview && node.key ? ` data-neat-preview-key="${esc(node.key)}"` : "";
+      return `<label class="neat-check"${previewAttr}><input data-neat-id="${esc(eventId)}" class="neat-input" ${inner}><span>${plainText()}</span></label>`;
     }
     if (tag === "select") {
       if (text) throw new Error("<select> cannot contain loose text");
@@ -644,8 +672,9 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     throw new Error(`unsupported element <${originalTag}>`);
   }
 
-  function compileUi(root, cssText = "", overrides = {}) {
+  function compileUi(root, cssText = "", overrides = {}, options = {}) {
     if (!root || root.tag !== "ui") throw new Error("root element must be <ui>");
+    const preview = Boolean(options.preview);
     const css = String(cssText || "");
     if (BAD_CSS.test(css)) throw new Error("CSS uses a forbidden construct (@import, javascript:, expression(), or </style)");
     if (REMOTE_CSS_URL.test(css)) throw new Error("CSS cannot load remote url() resources");
@@ -664,9 +693,9 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     if (String(root.text || "").trim()) throw new Error("<ui> cannot contain loose text");
     const seen = new Set();
     const counter = { value: 0 };
-    const body = (root.children || []).map((child) => renderElement(child, seen, counter)).join("\n");
+    const body = (root.children || []).map((child) => renderElement(child, seen, counter, preview)).join("\n");
     const rootClass = `neat-root${theme !== "auto" ? ` neat-theme-${theme}` : ""}${classTokens(attrs.class).length ? ` ${classTokens(attrs.class).join(" ")}` : ""}`;
-    const html = `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n<link rel="stylesheet" href="app.css">\n<script src="app.js" defer></script>\n</head>\n<body>\n<main id="neat-root" class="${esc(rootClass)}">\n${body}\n</main>\n</body>\n</html>\n`;
+    const html = `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n<link rel="stylesheet" href="app.css">\n<script src="app.js" defer></script>\n</head>\n<body>\n<main id="neat-root"${preview && root.key ? ` data-neat-preview-key="${esc(root.key)}"` : ""} class="${esc(rootClass)}">\n${body}\n</main>\n</body>\n</html>\n`;
     const finalCss = `${BASE_CSS.trimEnd()}\n\n/* app.ui.css */\n${css.trimEnd()}\n`;
     return { manifest: { name, entry: "index.html", width, height }, html, css: finalCss, js: RUNTIME_JS, frames: '{"frames":true}\n', title };
   }
@@ -892,9 +921,9 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
 .neat-editor-tree-pane, .neat-editor-preview-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .neat-editor-tree-pane { flex: 1 1 auto; }
 .neat-editor-preview-pane {
-  flex: 0 0 42%;
+  flex: 0 0 46%;
   min-height: 220px;
-  max-height: 62%;
+  max-height: 66%;
   border-top: 1px solid var(--app-border, #2a303a);
   background: var(--app-surface, #12151c);
 }
@@ -911,6 +940,20 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
 }
 .neat-editor-pane-title { color: var(--app-secondary, #a7b0bd); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .neat-editor-pane-hint { color: var(--app-muted, #8a94a3); font-size: var(--font-sm, 11px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.neat-editor-preview-controls { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.neat-editor-device-select {
+  width: auto;
+  max-width: 250px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--app-border, #2a303a);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--app-input, #0d1016);
+  color: var(--app-text, #e6e9ef);
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: var(--font-sm, 11px);
+}
+.neat-editor-preview-meta { color: var(--app-muted, #8a94a3); font-family: var(--font-code, monospace); font-size: 10px; white-space: nowrap; }
 .neat-editor-tree {
   flex: 1 1 auto;
   min-height: 0;
@@ -920,17 +963,10 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   scrollbar-width: thin;
   scrollbar-color: var(--app-border, #2a303a) transparent;
 }
-.neat-editor-preview-body { flex: 1 1 auto; display: flex; min-height: 0; padding: 10px 12px 12px; background: var(--app-canvas, #0b0d12); }
-.neat-editor-preview {
-  display: block;
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  border: 1px solid var(--app-border, #2a303a);
-  border-radius: var(--radius-md, 8px);
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
-}
+.neat-editor-preview-body { flex: 1 1 auto; display: flex; min-height: 0; padding: 12px; background: var(--app-canvas, #0b0d12); }
+.neat-editor-preview-stage { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; overflow: hidden; }
+.neat-editor-preview-device { flex: none; position: relative; overflow: hidden; border: 1px solid var(--app-border, #2a303a); border-radius: var(--radius-md, 8px); background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28); }
+.neat-editor-preview { display: block; border: 0; border-radius: 0; background: #fff; transform-origin: top left; }
 .neat-editor-node-wrap { min-width: 0; }
 .neat-editor-node {
   display: flex;
@@ -1034,6 +1070,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   .neat-editor-inspector { border-top: 1px solid var(--app-border, #2a303a); }
   .neat-editor-brand-sub { display: none; }
   .neat-editor-path { width: 150px; }
+  .neat-editor-device-select { max-width: 190px; }
 }
 @container nife-neat (max-width: 720px) {
   .neat-editor { overflow: auto; }
@@ -1065,16 +1102,30 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       projectPath: normalizeProjectPath(options.projectPath || ""),
       status: "Ready — drag elements from the palette.",
       preview: true,
+      devicePreset: "app",
+      previewStage: null,
+      previewFrame: null,
+      previewDevice: null,
+      resizeObserver: null,
+      resizeHandler: null,
       dragging: null,
+      uiProjects: [],
+      dirty: false,
+      loadedProjectPath: null,
       disposed: false,
       roots: new Set(),
     };
     state.selected = state.root.children[0]?.children?.[0]?.key || state.root.key;
     const styleRemove = [];
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      state.resizeHandler = () => applyPreviewScale();
+      try { window.addEventListener("resize", state.resizeHandler); } catch { state.resizeHandler = null; }
+    }
     if (api?.ui?.addStyles) {
       try { const off = api.ui.addStyles(EDITOR_CSS); if (typeof off === "function") styleRemove.push(off); } catch {}
     }
     function projectPrefix() { return state.projectPath ? `${state.projectPath}/` : ""; }
+    function markDirty() { state.dirty = true; }
     function findNode(key, node = state.root) {
       if (node.key === key) return { node, parent: null, index: -1 };
       for (let i = 0; i < (node.children || []).length; i += 1) {
@@ -1110,6 +1161,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       const at = index === null || index === undefined ? parent.children.length : Math.max(0, Math.min(parent.children.length, index));
       parent.children.splice(at, 0, node);
       state.selected = node.key;
+      markDirty();
       state.status = `Added <${tag}>.`;
       return node;
     }
@@ -1125,6 +1177,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       if (source.parent === parent && source.index < at) at -= 1;
       parent.children.splice(at, 0, source.node);
       state.selected = source.node.key;
+      markDirty();
       state.status = `Moved <${source.node.tag}>.`;
       return true;
     }
@@ -1133,6 +1186,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       if (!source || source.node === state.root) return false;
       source.parent.children.splice(source.index, 1);
       state.selected = source.parent.key;
+      markDirty();
       state.status = `Removed <${source.node.tag}>.`;
       return true;
     }
@@ -1148,6 +1202,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       const copy = clone(hit.node);
       hit.parent.children.splice(hit.index + 1, 0, copy);
       state.selected = copy.key;
+      markDirty();
       return copy;
     }
     function moveElementBy(key, delta) {
@@ -1158,6 +1213,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       source.parent.children.splice(source.index, 1);
       source.parent.children.splice(target, 0, source.node);
       state.selected = source.node.key;
+      markDirty();
       state.status = `Moved <${source.node.tag}>.`;
       return true;
     }
@@ -1169,13 +1225,14 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       if (value === undefined || value === null || value === "") delete node.attrs[name];
       else node.attrs[name] = String(value);
       if (name === "id") state.selected = node.key;
+      markDirty();
       state.status = `Updated <${node.tag}>.`;
     }
     function updateText(text) {
       const node = selectedNode();
-      if (node) node.text = String(text ?? "");
+      if (node) { node.text = String(text ?? ""); markDirty(); }
     }
-    function updateCss(text) { state.css = String(text ?? ""); }
+    function updateCss(text) { state.css = String(text ?? ""); markDirty(); }
     function setProjectPath(path) { state.projectPath = normalizeProjectPath(path); }
     function xml() { return `${serializeXml(state.root)}\n`; }
     function generated() { return compileUi(state.root, state.css); }
@@ -1242,6 +1299,12 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
           else if (typeof api?.files?.open === "function") await api.files.open(mainPath);
         } catch {}
       }
+      state.dirty = false;
+      state.loadedProjectPath = state.projectPath;
+      if (!state.uiProjects.includes(state.projectPath) && state.projectPath !== null && state.status !== "") {
+        // Keep detection in sync when saving a new project into an empty workspace.
+        state.uiProjects = [...new Set([...state.uiProjects, state.projectPath])].sort((a, b) => a.localeCompare(b));
+      }
       state.status = options.createApp ? `Created ${p || "workspace"} app (${files.length + 3} files including app.nwap).` : `Saved ${p}src/app.ui.xml, ${p}src/app.ui.css, and ${p}app.nwap.`;
       return { packPath, files: files.map(([path]) => path), built };
     }
@@ -1251,8 +1314,10 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         if (!api?.files?.exists || !(await api.files.exists(`${p}src/app.ui.xml`))) return false;
         const text = await api.files.read(`${p}src/app.ui.xml`);
         state.root = parseXml(text);
-        state.selected = state.root;
+        state.selected = state.root.children[0]?.children?.[0]?.key || state.root.key;
         if (await api.files.exists(`${p}src/app.ui.css`)) state.css = await api.files.read(`${p}src/app.ui.css`);
+        state.dirty = false;
+        state.loadedProjectPath = state.projectPath;
         state.status = `Loaded ${p}src/app.ui.xml.`;
         return true;
       } catch (error) {
@@ -1264,14 +1329,206 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       state.root = defaultRoot();
       state.selected = state.root.children[0]?.children?.[0]?.key || state.root.key;
       state.css = ".app { gap: 16px; }\n";
+      state.dirty = false;
+      state.loadedProjectPath = null;
       state.status = "New UI document.";
       renderAll();
     }
+    function activeEditorPath() {
+      try {
+        return api?.editor?.getContext?.()?.path || api?.app?.getState?.()?.activeFile || null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function scanUiProjects() {
+      const found = new Set();
+      const add = (value) => {
+        if (typeof value !== "string" || !value) return;
+        const norm = value.replaceAll("\\", "/").replace(/^\.\//, "");
+        if (norm === "src/app.ui.xml") found.add("");
+        else if (norm.endsWith("/src/app.ui.xml")) found.add(norm.slice(0, -"/src/app.ui.xml".length));
+      };
+      if (typeof api?.files?.find === "function") {
+        for (const pattern of ["**/src/app.ui.xml", "src/app.ui.xml"]) {
+          try {
+            const matches = await api.files.find(pattern, { exclude: ["node_modules", ".git", "build", "dist", "target"] });
+            if (Array.isArray(matches)) for (const match of matches) add(String(match));
+          } catch {}
+        }
+      }
+      if (typeof api?.files?.exists === "function") {
+        try { if (await api.files.exists("src/app.ui.xml")) found.add(""); } catch {}
+      }
+      return [...found].sort((a, b) => a.localeCompare(b));
+    }
+
+    async function refreshProjectDetection(options = {}) {
+      const projects = await scanUiProjects();
+      state.uiProjects = projects;
+      if (!projects.length) {
+        state.loadedProjectPath = null;
+        return { projects, has: false, projectPath: null };
+      }
+      let chosen = null;
+      if (state.projectPath && projects.includes(state.projectPath)) chosen = state.projectPath;
+      if (chosen === null && projects.includes("") && !activeEditorPath()) chosen = "";
+      const active = activeEditorPath();
+      if (chosen === null && active) {
+        const norm = String(active).replaceAll("\\", "/");
+        const match = projects.find((prefix) => prefix && norm.startsWith(`${prefix}/`));
+        if (match) chosen = match;
+        else if (projects.includes("") && !norm.includes("/src/")) chosen = "";
+      }
+      if (chosen === null && projects.includes("")) chosen = "";
+      if (chosen === null) chosen = projects[0];
+      const changed = chosen !== state.projectPath;
+      if (changed && !state.dirty) {
+        state.projectPath = chosen;
+        state.loadedProjectPath = null;
+      }
+      const shouldLoad = !state.dirty && (options.reload || changed || state.loadedProjectPath !== chosen);
+      if (shouldLoad) await load();
+      return { projects, has: true, projectPath: chosen };
+    }
+
+    async function openProject(projectPath = null) {
+      if (projectPath !== null && projectPath !== undefined) {
+        state.projectPath = normalizeProjectPath(projectPath);
+        state.loadedProjectPath = null;
+      }
+      const result = await refreshProjectDetection({ reload: !state.dirty });
+      openPanel();
+      return result;
+    }
+
+    function hasUiProject() { return state.uiProjects.length > 0; }
+
     function previewHtml() {
       try {
-        const built = compileUi(state.root, state.css);
-        return built.html.replace('<link rel="stylesheet" href="app.css">', `<style>${built.css.replaceAll("</style", "")}</style>`).replace('<script src="app.js" defer></script>', "");
+        const built = compileUi(state.root, state.css, {}, { preview: true });
+        const selected = state.selected ? String(state.selected).replace(/["\\]/g, "") : "";
+        const previewCss = [
+          built.css.replaceAll("</style", ""),
+          ".neat-webview .neat-webview-frame{pointer-events:none!important}",
+          "[data-neat-preview-key]{cursor:default}",
+          "[data-neat-preview-key]:hover{outline:1px dashed rgba(88,199,255,.65);outline-offset:2px}",
+          selected ? `[data-neat-preview-key="${selected}"]{outline:2px solid #58c7ff!important;outline-offset:2px!important}` : "",
+        ].join("\n");
+        return built.html.replace('<link rel="stylesheet" href="app.css">', `<style>${previewCss}</style>`).replace('<script src="app.js" defer></script>', "");
       } catch (error) { return `<pre style="padding:12px;color:#b00">${esc(error.message)}</pre>`; }
+    }
+
+    function resolvePreviewSize() {
+      const preset = DEVICE_PRESETS_BY_ID[state.devicePreset] || DEVICE_PRESETS[0];
+      if (preset.id === "app") {
+        let width = 960;
+        let height = 640;
+        try {
+          const built = generated();
+          width = built.manifest.width;
+          height = built.manifest.height;
+        } catch {}
+        return { width, height, aspect: aspectLabel(width, height), preset };
+      }
+      return { width: preset.width, height: preset.height, aspect: preset.aspect, preset };
+    }
+
+    function deviceOptionLabel(preset, appSize) {
+      if (preset.id === "app") return `App canvas · ${appSize.aspect} · ${appSize.width}×${appSize.height}`;
+      return `${preset.label} · ${preset.aspect} · ${preset.width}×${preset.height}`;
+    }
+
+    function applyPreviewScale() {
+      const stage = state.previewStage;
+      const frame = state.previewFrame;
+      const device = state.previewDevice;
+      if (!stage || !frame || !device || !frame.style || !device.style) return;
+      const size = resolvePreviewSize();
+      let availableWidth = 0;
+      let availableHeight = 0;
+      try {
+        const rect = stage.getBoundingClientRect();
+        availableWidth = rect.width;
+        availableHeight = rect.height;
+      } catch {}
+      if (!(availableWidth > 0) || !(availableHeight > 0)) {
+        frame.style.width = `${size.width}px`;
+        frame.style.height = `${size.height}px`;
+        return;
+      }
+      const scale = Math.max(0.05, Math.min(1, availableWidth / size.width, availableHeight / size.height));
+      frame.style.width = `${size.width}px`;
+      frame.style.height = `${size.height}px`;
+      frame.style.transform = `scale(${scale})`;
+      device.style.width = `${Math.max(1, Math.floor(size.width * scale))}px`;
+      device.style.height = `${Math.max(1, Math.floor(size.height * scale))}px`;
+      if (host?.querySelector) {
+        const meta = host.querySelector("[data-neat-role='preview-scale']");
+        if (meta) meta.textContent = `${Math.round(scale * 100)}%`;
+      }
+    }
+
+    function previewDropTarget(targetElement) {
+      const target = targetElement?.closest?.("[data-neat-preview-key]");
+      if (!target) return { parentKey: state.root.key, index: null };
+      const key = target.getAttribute("data-neat-preview-key");
+      const hit = key ? findNode(key) : null;
+      if (!hit) return { parentKey: state.root.key, index: null };
+      if (hit.node.tag === "ui" || CONTAINERS.has(hit.node.tag)) return { parentKey: hit.node.key, index: null };
+      if (hit.parent) return { parentKey: hit.parent.key, index: hit.index + 1 };
+      return { parentKey: state.root.key, index: null };
+    }
+
+    function attachPreviewInteractions() {
+      const frame = state.previewFrame;
+      if (!frame) return;
+      let doc = null;
+      try { doc = frame.contentDocument; } catch {}
+      if (!doc || !doc.documentElement) return;
+      if (doc.documentElement.getAttribute("data-neat-preview-bound") === "true") return;
+      doc.documentElement.setAttribute("data-neat-preview-bound", "true");
+      doc.addEventListener("click", (event) => {
+        const target = event.target?.closest?.("[data-neat-preview-key]");
+        if (!target) return;
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        const key = target.getAttribute("data-neat-preview-key");
+        if (key && findNode(key) && state.selected !== key) {
+          state.selected = key;
+          renderAll();
+        }
+      });
+      doc.addEventListener("dragover", (event) => {
+        event.preventDefault?.();
+        if (event.dataTransfer) {
+          try { event.dataTransfer.dropEffect = state.dragging?.kind === "node" ? "move" : "copy"; } catch {}
+        }
+      });
+      doc.addEventListener("drop", (event) => {
+        event.preventDefault?.();
+        const payload = dragGet(event) || state.dragging;
+        state.dragging = null;
+        if (!payload) return;
+        try {
+          const target = previewDropTarget(event.target);
+          if (payload.kind === "palette") addElement(payload.tag, target.parentKey, target.index);
+          else if (payload.kind === "node") moveElement(payload.key, target.parentKey, target.index);
+          renderAll();
+        } catch (error) { state.status = error.message; renderStatus(); }
+      });
+    }
+
+    function bindPreviewResize(stage) {
+      try { state.resizeObserver?.disconnect?.(); } catch {}
+      state.resizeObserver = null;
+      if (typeof ResizeObserver !== "undefined" && stage) {
+        try {
+          state.resizeObserver = new ResizeObserver(() => applyPreviewScale());
+          state.resizeObserver.observe(stage);
+        } catch { state.resizeObserver = null; }
+      }
     }
 
     let host = null;
@@ -1475,6 +1732,11 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     }
     function renderAll() {
       if (!host || !doc) return;
+      try { state.resizeObserver?.disconnect?.(); } catch {}
+      state.resizeObserver = null;
+      state.previewStage = null;
+      state.previewDevice = null;
+      state.previewFrame = null;
       host.replaceChildren();
       {
         const wrapper = el("section", { className: "neat-editor", "data-neat-editor": "true" });
@@ -1522,23 +1784,67 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         bindDrop(tree, state.root.key, state.root.children.length);
         treePane.appendChild(tree);
         center.appendChild(treePane);
+        let previewStageRef = null;
         if (state.preview) {
+          const size = resolvePreviewSize();
+          let appInfo = { width: 960, height: 640, aspect: "3:2" };
+          try {
+            const built = generated();
+            appInfo = { width: built.manifest.width, height: built.manifest.height, aspect: aspectLabel(built.manifest.width, built.manifest.height) };
+          } catch {}
           const previewPane = el("section", { className: "neat-editor-preview-pane" });
           const previewHead = el("div", { className: "neat-editor-pane-head" });
           previewHead.appendChild(el("span", { className: "neat-editor-pane-title" }, "Live preview"));
-          previewHead.appendChild(el("span", { className: "neat-editor-pane-hint" }, "sandboxed"));
+          const controls = el("div", { className: "neat-editor-preview-controls" });
+          const deviceSelect = el("select", { className: "neat-editor-device-select", "data-neat-role": "device", "aria-label": "Preview aspect ratio and resolution preset" });
+          let lastGroup = "";
+          let optGroup = null;
+          for (const preset of DEVICE_PRESETS) {
+            if (preset.group !== lastGroup) {
+              lastGroup = preset.group;
+              optGroup = el("optgroup", { label: preset.group });
+              deviceSelect.appendChild(optGroup);
+            }
+            const option = el("option", { value: preset.id }, deviceOptionLabel(preset, appInfo));
+            if (preset.id === (DEVICE_PRESETS_BY_ID[state.devicePreset] ? state.devicePreset : "app")) option.selected = true;
+            optGroup.appendChild(option);
+          }
+          deviceSelect.addEventListener("change", (event) => {
+            state.devicePreset = DEVICE_PRESETS_BY_ID[event.target.value] ? event.target.value : "app";
+            renderAll();
+          });
+          controls.appendChild(deviceSelect);
+          const scaleMeta = el("span", { className: "neat-editor-preview-meta", "data-neat-role": "preview-scale", title: "Preview scale" }, "100%");
+          controls.appendChild(scaleMeta);
+          previewHead.appendChild(controls);
           previewPane.appendChild(previewHead);
           const previewBody = el("div", { className: "neat-editor-preview-body" });
-          const frame = el("iframe", { className: "neat-editor-preview", title: "Neat preview", sandbox: "" });
+          const stage = el("div", { className: "neat-editor-preview-stage" });
+          const device = el("div", { className: "neat-editor-preview-device" });
+          const frame = el("iframe", { className: "neat-editor-preview", title: "Neat preview", sandbox: "allow-same-origin" });
           frame.setAttribute("srcdoc", previewHtml());
-          previewBody.appendChild(frame);
+          if (frame.style) { frame.style.width = `${size.width}px`; frame.style.height = `${size.height}px`; }
+          frame.addEventListener("load", () => { try { attachPreviewInteractions(); } catch {} });
+          device.appendChild(frame);
+          stage.appendChild(device);
+          previewBody.appendChild(stage);
           previewPane.appendChild(previewBody);
           center.appendChild(previewPane);
+          previewStageRef = { stage, device, frame };
         }
         body.appendChild(center);
         body.appendChild(renderInspector());
         wrapper.appendChild(body);
         host.appendChild(wrapper);
+        if (previewStageRef) {
+          state.previewStage = previewStageRef.stage;
+          state.previewDevice = previewStageRef.device;
+          state.previewFrame = previewStageRef.frame;
+          bindPreviewResize(previewStageRef.stage);
+          applyPreviewScale();
+          if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => applyPreviewScale());
+          try { attachPreviewInteractions(); } catch {}
+        }
       }
     }
     function mount(container) {
@@ -1552,6 +1858,12 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     function dispose() {
       if (state.disposed) return;
       state.disposed = true;
+      try { state.resizeObserver?.disconnect?.(); } catch {}
+      state.resizeObserver = null;
+      if (state.resizeHandler && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        try { window.removeEventListener("resize", state.resizeHandler); } catch {}
+      }
+      state.resizeHandler = null;
       for (const root of [...state.roots]) { try { root.cleanup?.(); } catch {} }
       state.roots.clear();
       while (styleRemove.length) { try { styleRemove.pop()(); } catch {} }
@@ -1562,7 +1874,9 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     return {
       openPanel, mount, dispose, load, save, newDocument, addElement, moveElement, moveElementBy, removeElement,
       duplicateElement, select, selectedNode, updateAttr, updateText, updateCss, setProjectPath,
-      toXml: xml, generated, previewHtml, mainSource, getState: () => ({ root: state.root, selected: state.selected, css: state.css, projectPath: state.projectPath, status: state.status, preview: state.preview }),
+      detectProject: scanUiProjects, refreshProjectDetection, openProject, hasUiProject,
+      toXml: xml, generated, previewHtml, mainSource, listUiProjects: () => [...state.uiProjects],
+      getState: () => ({ root: state.root, selected: state.selected, css: state.css, projectPath: state.projectPath, status: state.status, preview: state.preview, devicePreset: state.devicePreset, uiProjects: [...state.uiProjects], dirty: state.dirty }),
       setPreview: (visible) => { state.preview = Boolean(visible); },
       setStatus: (text) => { state.status = String(text); },
     };
@@ -1570,6 +1884,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
 
   return {
     PALETTE, PALETTE_BY_TAG, ALLOWED_TAGS, BASE_CSS, RUNTIME_JS, EDITOR_CSS,
+    DEVICE_PRESETS, DEVICE_PRESETS_BY_ID, aspectLabel,
     parseXml, serializeXml, compileUi, packBytes, crc32, defaultRoot, defaultElement,
     createController,
   };

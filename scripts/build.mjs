@@ -11,7 +11,7 @@ const MODULES = [
   { file: "30-workspace.js", output: "nife-workspace.js", symbol: "NifeWorkspace", uses: ["NifeCore"] },
   { file: "40-language.js", output: "nife-language.js", symbol: "NifeLanguage", uses: ["NifeDocs", "NifeCore"] },
   { file: "50-debugger.js", output: "nife-debugger.js", symbol: "NifeDebugger", uses: ["NifeCore", "NifeRuntime"] },
-  { file: "60-templates.js", output: "nife-templates.js", symbol: "NifeTemplates", uses: ["NifeCore"] },
+  { file: "60-templates.js", output: "nife-templates.js", symbol: "NifeTemplates", uses: ["NifeCore", "NifeNeat"] },
   { file: "65-neat.js", output: "nife-neat.js", symbol: "NifeNeat", uses: [] },
   { file: "90-activate.js", output: "nife-activate.js", symbol: "NifeActivate", uses: ["NifeCore", "NifeDebugger", "NifeLanguage", "NifeNeat", "NifeTemplates", "NifeWorkspace"] },
 ];
