@@ -36,6 +36,12 @@ export function createMockArc(options = {}) {
     styles: [],
     watched: [],
     saveCalls: [],
+    editCalls: [],
+    selectionCalls: [],
+    readOnlyPaths: new Set(),
+    editorSelections: new Map(),
+    editorCursorOffsets: new Map(),
+    editorTextOverrides: new Map(),
     createdDirectories: [],
     trashed: [],
     eventHandlers: new Map(),
@@ -85,6 +91,43 @@ export function createMockArc(options = {}) {
   };
   const emit = (map, event, payload) => {
     for (const handler of [...(map.get(event) ?? [])]) handler(payload);
+  };
+
+  const currentTextFor = (path) => {
+    const target = path ?? state.activeEditorPath;
+    if (!target) return null;
+    if (state.editorTextOverrides?.has(target)) return state.editorTextOverrides.get(target);
+    const entry = fileMap.get(target);
+    return entry ? entry.text : null;
+  };
+  const writeDocumentText = (path, text) => {
+    const target = path ?? state.activeEditorPath;
+    if (!target) throw new Error("No open editor matches that path.");
+    fileMap.set(target, { text, mtime: Date.now() });
+    if (state.editorTextOverrides?.has(target)) state.editorTextOverrides.set(target, text);
+    return text;
+  };
+  const ensureWritable = (target) => {
+    if (!target) throw new Error("No open editor matches that path.");
+    if (state.readOnlyPaths.has(target)) throw new Error(`Cannot edit read-only file: ${target}`);
+  };
+  const applyTextEdits = (text, edits) => {
+    const list = Array.isArray(edits) ? edits : [];
+    const normalized = list.map((edit) => {
+      const rawFrom = Number(edit?.range?.from);
+      const rawTo = Number(edit?.range?.to);
+      const from = Math.max(0, Math.min(text.length, Number.isFinite(rawFrom) ? rawFrom : 0));
+      const to = Math.max(from, Math.min(text.length, Number.isFinite(rawTo) ? rawTo : from));
+      return { from, to, text: String(edit?.text ?? "") };
+    }).sort((a, b) => b.from - a.from || b.to - a.to);
+    let next = text;
+    for (const edit of normalized) next = next.slice(0, edit.from) + edit.text + next.slice(edit.to);
+    return next;
+  };
+  const selectionFor = (path) => {
+    const target = path ?? state.activeEditorPath;
+    const stored = target ? state.editorSelections.get(target) : null;
+    return stored ? { from: stored.from, to: stored.to } : { from: 0, to: 0 };
   };
 
   const api = {
@@ -325,23 +368,32 @@ export function createMockArc(options = {}) {
       getActive() {
         const path = state.activeEditorPath;
         if (!path) return null;
-        return { path, text: fileMap.get(path)?.text ?? "", dirty: false, selection: { from: 0, to: 0 } };
+        return {
+          path,
+          text: currentTextFor(path) ?? "",
+          dirty: false,
+          selection: selectionFor(path),
+          readOnly: state.readOnlyPaths.has(path),
+        };
       },
       getContext(path) {
         const target = path ?? state.activeEditorPath;
         if (!target) return null;
-        const text = fileMap.get(target)?.text ?? "";
+        const text = currentTextFor(target) ?? "";
+        const selection = selectionFor(target);
+        const offset = state.editorCursorOffsets.has(target) ? state.editorCursorOffsets.get(target) : selection.from;
         return {
           path: target,
           uri: `file://${target}`,
           name: target.split("/").pop(),
           language: "arc-nife:nife",
           version: 1,
-          cursor: { line: state.cursorLine ?? 1, column: 1, offset: 0 },
-          selection: { from: 0, to: 0 },
-          selections: [{ from: 0, to: 0 }],
+          cursor: { line: state.cursorLine ?? 1, column: 1, offset },
+          selection,
+          selections: [selection],
           dirty: false,
           focused: true,
+          readOnly: state.readOnlyPaths.has(target),
           visibleRanges: [{ from: 0, to: text.length }],
         };
       },
@@ -351,29 +403,73 @@ export function createMockArc(options = {}) {
       getLanguage() {
         return "arc-nife:nife";
       },
-      getCursor() {
-        return { line: state.cursorLine ?? 1, column: 1, offset: 0 };
+      getCursor(path) {
+        const target = path ?? state.activeEditorPath;
+        const selection = selectionFor(target);
+        const offset = target && state.editorCursorOffsets.has(target) ? state.editorCursorOffsets.get(target) : selection.from;
+        return { line: state.cursorLine ?? 1, column: 1, offset };
       },
-      getSelections() {
-        return [{ from: 0, to: 0 }];
+      getSelections(path) {
+        return [selectionFor(path)];
       },
       getVisibleRanges() {
         return [{ from: 0, to: 0 }];
       },
       getText(path) {
+        return currentTextFor(path);
+      },
+      setText(text, path) {
         const target = path ?? state.activeEditorPath;
-        if (!target) return null;
-        return state.editorTextOverrides?.has(target) ? state.editorTextOverrides.get(target) : fileMap.get(target)?.text ?? null;
+        ensureWritable(target);
+        const value = String(text ?? "");
+        state.editCalls.push({ kind: "setText", path: target, text: value });
+        writeDocumentText(target, value);
       },
-      setText() {},
       insertText() {},
-      getSelection() {
-        return { from: 0, to: 0 };
+      getSelection(path) {
+        return selectionFor(path);
       },
-      setSelection() {},
-      replaceRange() {},
-      applyEdits() {},
-      async applyWorkspaceEdit() {},
+      setSelection(from, to = from, path) {
+        const target = path ?? state.activeEditorPath;
+        if (!target || !fileMap.has(target)) throw new Error("No open editor matches that path.");
+        const start = Math.max(0, Number(from) || 0);
+        const end = Math.max(start, Number(to) || start);
+        state.selectionCalls.push({ path: target, from: start, to: end });
+        state.editorSelections.set(target, { from: start, to: end });
+        state.editorCursorOffsets.set(target, start);
+      },
+      replaceRange(range, text, path) {
+        const target = path ?? state.activeEditorPath;
+        ensureWritable(target);
+        const current = currentTextFor(target) ?? "";
+        const value = String(text ?? "");
+        state.editCalls.push({ kind: "replaceRange", path: target, range: { ...(range ?? {}) }, text: value });
+        writeDocumentText(target, applyTextEdits(current, [{ range, text: value }]));
+      },
+      applyEdits(edits, path, expectedVersion) {
+        const target = path ?? state.activeEditorPath;
+        ensureWritable(target);
+        const current = currentTextFor(target) ?? "";
+        state.editCalls.push({ kind: "applyEdits", path: target, edits, version: expectedVersion });
+        writeDocumentText(target, applyTextEdits(current, edits));
+      },
+      async applyWorkspaceEdit(edit) {
+        const entries = [];
+        if (edit?.changes) {
+          for (const [path, edits] of Object.entries(edit.changes)) entries.push({ path, edits });
+        }
+        for (const change of Array.isArray(edit?.documentChanges) ? edit.documentChanges : []) {
+          entries.push({ path: String(change?.uri ?? "").replace(/^file:\/\//, ""), edits: change?.edits });
+        }
+        for (const entry of entries) {
+          if (!fileMap.has(entry.path)) throw new Error(`No open editor matches ${entry.path}.`);
+          ensureWritable(entry.path);
+        }
+        state.editCalls.push({ kind: "applyWorkspaceEdit", edit });
+        for (const entry of entries) {
+          writeDocumentText(entry.path, applyTextEdits(currentTextFor(entry.path) ?? "", entry.edits));
+        }
+      },
       insertSnippet() {},
       revealRange() {},
       async openAt(path, line, column) {
@@ -393,7 +489,7 @@ export function createMockArc(options = {}) {
       openDiff: async () => {},
       registerContentProvider: () => () => {},
       registerCustomEditor: () => () => {},
-      onWillSave: () => () => {},
+      onWillSave: (handler) => addHandler(state.editorHandlers, "willSave", handler),
       onActiveChanged: (handler) => addHandler(state.editorHandlers, "active", handler),
       onContextChanged: (handler) => addHandler(state.editorHandlers, "context", handler),
       onSelectionChanged: (handler) => addHandler(state.editorHandlers, "selection", handler),
@@ -737,8 +833,16 @@ export function createMockArc(options = {}) {
     }
   };
   // Expose internal handlers for tests
+  api.__emitWillSave = async (path, content) => {
+    let next = typeof content === "string" ? content : currentTextFor(path) ?? "";
+    for (const handler of [...(state.editorHandlers.get("willSave") ?? [])]) {
+      const result = await handler({ path, content: next });
+      if (typeof result === "string") next = result;
+    }
+    return next;
+  };
   api.__emitSaved = (path) => {
-    const text = fileMap.get(path)?.text ?? "";
+    const text = currentTextFor(path) ?? "";
     emit(state.editorHandlers, "saved", { path, content: text });
     return text;
   };

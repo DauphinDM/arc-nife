@@ -8,7 +8,7 @@
 
 # Arc Nife
 
-Write, build, run, and debug [Nife](https://github.com/DauphinDM/nife) programs in [Arc](https://github.com/TibeDev/arc-editor). The plugin adds syntax highlighting, completion, hover docs, signature help, go-to-definition, workspace symbols, compiler diagnostics, and a drag-and-drop Neat XML/CSS UI editor for `.nife` files.
+Write, format, build, run, and debug [Nife](https://github.com/DauphinDM/nife) programs in [Arc](https://github.com/TibeDev/arc-editor). The plugin adds syntax highlighting, source formatting, completion, hover docs, signature help, go-to-definition, workspace symbols, compiler diagnostics, and a drag-and-drop Neat XML/CSS UI editor for `.nife` files.
 
 ## Quick start
 
@@ -16,6 +16,7 @@ Write, build, run, and debug [Nife](https://github.com/DauphinDM/nife) programs 
 2. Install the [Nife compiler and libraries](https://github.com/DauphinDM/nife#readme) separately. Open a workspace folder in Arc. If `nifec` isn't in the workspace or on `PATH`, set `compilerPath` under **Settings → Plugins → Nife**.
 3. Open a `.nife` file with a `Main` function, or run **Nife: New Project…** from the command palette and pick a preset: **Neat UI App**, **Console App**, **Data Tool**, or **Blank App**.
 4. Press `Ctrl+Shift+B` to build or `Ctrl+F5` to build and run. Look for stdout and stderr in the **Nife** output channel. For keyboard input, choose **Nife: Run in Terminal**.
+5. Press `Shift+Alt+F` (or run **Nife: Format Document**) to format the active `.nife` file. Enable `formatOnSave` to format automatically when saving.
 
 ## Create a project
 
@@ -58,6 +59,10 @@ Build and run the app with the normal Nife commands. The Neat UI App preset uses
 
 **Editor limits:** the editor validates safe relative image paths and references local image paths for the native runtime, but does not import binary assets from the workspace yet.
 
+## Format code
+
+Run **Nife: Format Document** or press `Shift+Alt+F` to format the active `.nife` file. Formatting is deterministic and idempotent: it uses 4-space indentation, normalizes braces, blanks, and spacing, keeps expression-bodied `=>` functions on one line, and formats blocks, enums, structs, interfaces, impls, and matches. String literals and comments are preserved, and unbalanced braces, strings, or block comments leave the source untouched. Enable `formatOnSave` under **Settings → Plugins → Nife** to format after saving.
+
 ## Debug a program
 
 Place the cursor on an executable line and press `F9` to set a breakpoint. Press `F5` to start, or `F11` to pause at entry. Arc saves breakpoints per workspace.
@@ -79,6 +84,7 @@ Search for `Nife:` in the command palette. Commands without a default shortcut a
 | Command | Shortcut |
 | --- | --- |
 | Nife: New Project… | — |
+| Nife: Format Document | `Shift+Alt+F` |
 | Nife: Build Active File | `Ctrl+Shift+B` |
 | Nife: Run Active File | `Ctrl+F5` |
 | Nife: Run Active File with Arguments… | — |
@@ -108,6 +114,7 @@ Open **Settings → Plugins → Nife**. Both `compilerPath` and `libraryPath` ac
 | `outputDirectory` | Write binaries to `build/nife/<stem>` (`.exe` for Windows). The directory must be workspace-relative. |
 | `programArgs` | No arguments on Run. |
 | `diagnoseOnSave` | Compile on save and update diagnostics. Enabled by default. |
+| `formatOnSave` | Format `.nife` files on save. Disabled by default. |
 | `stopOnEntry` | Pause at `Main` when debugging. Disabled by default. |
 
 The debugger looks for modules in the workspace index first, then checks `libraryPath`, workspace `lib/`, and `share/nife/lib` locations near the compiler.

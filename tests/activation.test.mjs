@@ -10,6 +10,23 @@ public void Main() {
 }
 `;
 
+const UNFORMATTED = `using std;
+public void Main(){Console.WriteLine("Hello from Nife");}
+`;
+
+const FORMATTED = `using std;
+
+public void Main() {
+    Console.WriteLine("Hello from Nife");
+}
+`;
+
+const INVALID = `using std;
+public void Main() {
+    Console.WriteLine("oops";
+}
+`;
+
 function setup(overrides = {}) {
   const mock = createMockArc({
     files: {
@@ -42,7 +59,7 @@ test("activates contributions, language providers, commands, shortcuts and statu
   t.after(() => cleanup());
 
   assert.ok(state.configSchema, "configuration schema registered");
-  for (const key of ["compilerPath", "libraryPath", "target", "outputDirectory", "programArgs", "diagnoseOnSave", "stopOnEntry"]) {
+  for (const key of ["compilerPath", "libraryPath", "target", "outputDirectory", "programArgs", "diagnoseOnSave", "formatOnSave", "stopOnEntry"]) {
     assert.ok(state.configSchema.properties[key], `missing config property ${key}`);
   }
   assert.equal(state.languages.length, 1);
@@ -53,7 +70,7 @@ test("activates contributions, language providers, commands, shortcuts and statu
     assert.ok(state.providers.some((entry) => entry.kind === kind), `missing provider ${kind}`);
   }
   for (const id of [
-    "new-project", "build", "run", "run-with-args", "run-in-terminal", "stop-run",
+    "new-project", "build", "format", "run", "run-with-args", "run-in-terminal", "stop-run",
     "debug.start", "debug.pause", "debug.step-over", "debug.step-into", "debug.step-out",
     "debug.stop", "debug.restart", "debug.toggle-breakpoint", "debug.open", "select-target", "ui-editor",
   ]) {
@@ -61,6 +78,7 @@ test("activates contributions, language providers, commands, shortcuts and statu
   }
   const shortcuts = new Map(state.keybindings.map((entry) => [entry.commandId.replace(/^arc-nife:/, ""), entry.shortcut]));
   assert.equal(shortcuts.get("build"), "Ctrl+Shift+B");
+  assert.equal(shortcuts.get("format"), "Shift+Alt+F");
   assert.equal(shortcuts.get("run"), "Ctrl+F5");
   assert.equal(shortcuts.get("debug.start"), "F5");
   assert.equal(shortcuts.get("debug.step-over"), "F10");
@@ -429,6 +447,7 @@ test("workspace change resets status and cleanup releases listeners and watchers
   assert.equal(state.keybindings.length, 0);
   assert.equal(state.eventHandlers.get("workspace:changed")?.size ?? 0, 0);
   assert.equal(state.editorHandlers.get("saved")?.size ?? 0, 0);
+  assert.equal(state.editorHandlers.get("willSave")?.size ?? 0, 0);
 });
 
 test("diagnoseOnSave skips library modules without Main and Build explains why", async (t) => {
@@ -523,4 +542,351 @@ test("Windows args preserve backslashes and terminal uses an encoded PowerShell 
     script,
     `$ErrorActionPreference='Stop'; & '.\\build\\nife\\hello.exe' 'C:\\work\\file.nife' 'two words' 'it''s' 'a&calc'`,
   );
+});
+
+test("format command is registered with schema default, shortcut and formatting provider", async (t) => {
+  const { api, state } = setup();
+  const cleanup = await activate(api);
+  t.after(() => cleanup);
+
+  assert.equal(state.configSchema.properties.formatOnSave.type, "boolean");
+  assert.equal(state.configSchema.properties.formatOnSave.default, false);
+  assert.equal(state.config.get("formatOnSave"), false);
+  const command = state.commands.get("arc-nife:format");
+  assert.ok(command, "format command registered");
+  assert.equal(command.title, "Nife: Format Document");
+  assert.equal(command.description, "Format the active .nife document.");
+  const binding = state.keybindings.find((entry) => entry.commandId.replace(/^arc-nife:/, "") === "format");
+  assert.ok(binding, "format keybinding registered");
+  assert.equal(binding.shortcut, "Shift+Alt+F");
+  const provider = state.providers.find((entry) => entry.kind === "formatting");
+  assert.ok(provider, "formatting provider registered");
+  assert.deepEqual(provider.selector, { language: "nife" });
+  assert.equal(
+    provider.provider.provideFormatting({ path: "examples/hello.nife", language: "nife", text: UNFORMATTED }),
+    FORMATTED,
+  );
+});
+
+test("format command applies a full-document edit and reports success", async (t) => {
+  const { api, state } = setup({
+    active: "examples/unformatted.nife",
+    files: { "examples/unformatted.nife": UNFORMATTED },
+    config: { diagnoseOnSave: false },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup);
+  await tick();
+
+  const result = await state.commands.get("arc-nife:format").run();
+  assert.deepEqual(result, { applied: true, path: "examples/unformatted.nife", text: FORMATTED });
+  assert.equal(state.editCalls.length, 1);
+  const call = state.editCalls[0];
+  assert.equal(call.kind, "applyEdits");
+  assert.equal(call.path, "examples/unformatted.nife");
+  assert.equal(call.version, 1);
+  assert.deepEqual(call.edits, [{ range: { from: 0, to: UNFORMATTED.length }, text: FORMATTED }]);
+  assert.equal(state.files.get("examples/unformatted.nife").text, FORMATTED);
+  assert.equal(api.editor.getText("examples/unformatted.nife"), FORMATTED);
+  assert.equal(state.statusItems.get("status").text, "Nife: Formatted");
+  assert.match(api.__outputText(), /Formatted examples\/unformatted\.nife/);
+  assert.equal(state.notifications.length, 0);
+});
+
+test("format command maps cursor and selection offsets through the edit", async (t) => {
+  const source = `using std;
+public void Main() {
+Console.WriteLine("Hello");
+}
+`;
+  const expected = `using std;
+
+public void Main() {
+    Console.WriteLine("Hello");
+}
+`;
+  const { api, state } = setup({
+    active: "examples/selection.nife",
+    files: { "examples/selection.nife": source },
+    config: { diagnoseOnSave: false },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup);
+  await tick();
+
+  const start = source.indexOf("Console");
+  const end = start + "Console".length;
+  state.editorSelections.set("examples/selection.nife", { from: start, to: end });
+  state.editorCursorOffsets.set("examples/selection.nife", start);
+  const result = await state.commands.get("arc-nife:format").run();
+  assert.equal(result.applied, true);
+  assert.equal(result.text, expected);
+  const expectedStart = expected.indexOf("Console");
+  assert.deepEqual(state.selectionCalls.at(-1), {
+    path: "examples/selection.nife",
+    from: expectedStart,
+    to: expectedStart + "Console".length,
+  });
+  assert.deepEqual(state.editorSelections.get("examples/selection.nife"), {
+    from: expectedStart,
+    to: expectedStart + "Console".length,
+  });
+});
+
+test("format command no-ops gracefully for inactive, formatted and invalid documents", async () => {
+  {
+    const { api, state } = setup({
+      active: "README.md",
+      files: { "README.md": "# Notes\n" },
+      config: { diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.equal(result, null);
+    assert.equal(state.editCalls.length, 0);
+    assert.ok(state.notifications.some((entry) => entry.message === "Open a .nife file first."));
+    cleanup();
+  }
+  {
+    const { api, state } = setup({ active: "", config: { diagnoseOnSave: false } });
+    const cleanup = await activate(api);
+    await tick();
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.equal(result, null);
+    assert.equal(state.editCalls.length, 0);
+    assert.ok(state.notifications.some((entry) => entry.message === "Open a .nife file first."));
+    cleanup();
+  }
+  {
+    const { api, state } = setup({ config: { diagnoseOnSave: false } });
+    const cleanup = await activate(api);
+    await tick();
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.deepEqual(result, { applied: false, path: "examples/hello.nife", reason: "unchanged" });
+    assert.equal(state.editCalls.length, 0);
+    assert.equal(state.statusItems.get("status").text, "Nife: Already formatted");
+    assert.match(api.__outputText(), /Already formatted: examples\/hello\.nife/);
+    cleanup();
+  }
+  {
+    const { api, state } = setup({
+      active: "examples/invalid.nife",
+      files: { "examples/invalid.nife": INVALID },
+      config: { diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.equal(result.applied, false);
+    assert.equal(result.reason, "invalid");
+    assert.ok(result.error);
+    assert.equal(state.editCalls.length, 0);
+    assert.equal(state.files.get("examples/invalid.nife").text, INVALID);
+    assert.equal(state.statusItems.get("status").text, "Nife: Format failed");
+    assert.match(api.__outputText(), /Format skipped: examples\/invalid\.nife/);
+    cleanup();
+  }
+});
+
+test("format command skips read-only files, catches read-only errors and falls back on edit APIs", async () => {
+  {
+    const { api, state } = setup({
+      active: "examples/unformatted.nife",
+      files: { "examples/unformatted.nife": UNFORMATTED },
+      config: { diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    state.readOnlyPaths.add("examples/unformatted.nife");
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.deepEqual(result, { applied: false, path: "examples/unformatted.nife", reason: "readonly" });
+    assert.equal(state.editCalls.length, 0);
+    assert.equal(state.files.get("examples/unformatted.nife").text, UNFORMATTED);
+    assert.equal(state.statusItems.get("status").text, "Nife: Format failed");
+    assert.ok(state.notifications.some((entry) => entry.options?.severity === "warning"));
+    assert.match(api.__outputText(), /read-only/);
+    cleanup();
+  }
+  {
+    const { api, state } = setup({
+      active: "examples/unformatted.nife",
+      files: { "examples/unformatted.nife": UNFORMATTED },
+      config: { diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    api.editor.applyEdits = () => {
+      throw new Error("Document is read-only");
+    };
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.equal(result.applied, false);
+    assert.equal(result.reason, "readonly");
+    assert.equal(state.editCalls.length, 0);
+    assert.equal(state.files.get("examples/unformatted.nife").text, UNFORMATTED);
+    assert.equal(state.statusItems.get("status").text, "Nife: Format failed");
+    assert.ok(state.notifications.some((entry) => entry.options?.severity === "warning"));
+    cleanup();
+  }
+  {
+    const { api, state } = setup({
+      active: "examples/unformatted.nife",
+      files: { "examples/unformatted.nife": UNFORMATTED },
+      config: { diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    api.editor.applyEdits = () => {
+      throw new Error("disk exploded");
+    };
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.equal(result.applied, false);
+    assert.equal(result.reason, "error");
+    assert.equal(result.error, "disk exploded");
+    assert.equal(state.editCalls.length, 0);
+    assert.equal(state.statusItems.get("status").text, "Nife: Format failed");
+    assert.ok(state.notifications.some((entry) => entry.options?.severity === "error" && /Format failed/.test(entry.message)));
+    cleanup();
+  }
+  {
+    const { api, state } = setup({
+      active: "examples/unformatted.nife",
+      files: { "examples/unformatted.nife": UNFORMATTED },
+      config: { diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    api.editor.applyEdits = undefined;
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.equal(result.applied, true);
+    assert.equal(state.editCalls.length, 1);
+    assert.equal(state.editCalls[0].kind, "replaceRange");
+    assert.deepEqual(state.editCalls[0].range, { from: 0, to: UNFORMATTED.length });
+    assert.equal(state.files.get("examples/unformatted.nife").text, FORMATTED);
+    cleanup();
+  }
+  {
+    const { api, state } = setup({
+      active: "examples/unformatted.nife",
+      files: { "examples/unformatted.nife": UNFORMATTED },
+      config: { diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    api.editor.applyEdits = undefined;
+    api.editor.replaceRange = undefined;
+    const result = await state.commands.get("arc-nife:format").run();
+    assert.equal(result.applied, true);
+    assert.equal(state.editCalls.length, 1);
+    assert.equal(state.editCalls[0].kind, "applyWorkspaceEdit");
+    assert.equal(state.files.get("examples/unformatted.nife").text, FORMATTED);
+    cleanup();
+  }
+});
+
+test("formatOnSave defaults off and saved events do not edit files", async (t) => {
+  const { api, state } = setup({
+    active: "examples/unformatted.nife",
+    files: { "examples/unformatted.nife": UNFORMATTED },
+    config: { diagnoseOnSave: false },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup);
+  await tick();
+
+  api.__emitSaved("examples/unformatted.nife");
+  await tick(30);
+  assert.equal(state.editCalls.length, 0);
+  assert.equal(state.files.get("examples/unformatted.nife").text, UNFORMATTED);
+  assert.equal(state.statusItems.get("status").text, "Nife: Idle");
+});
+
+test("formatOnSave formats a saved document, then diagnoses once without loops", async (t) => {
+  const { api, state } = setup({
+    active: "examples/unformatted.nife",
+    files: { "examples/unformatted.nife": UNFORMATTED },
+    config: { formatOnSave: true, diagnoseOnSave: true },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup);
+  await tick();
+
+  const beforeNotifications = state.notifications.length;
+  api.__emitSaved("examples/unformatted.nife");
+  await tick(50);
+  assert.equal(state.editCalls.length, 1);
+  assert.equal(state.editCalls[0].kind, "applyEdits");
+  assert.equal(state.editCalls[0].path, "examples/unformatted.nife");
+  assert.equal(state.files.get("examples/unformatted.nife").text, FORMATTED);
+  assert.equal(state.execCalls.length, 1);
+  assert.equal(state.execCalls[0].args.at(-1), "examples/unformatted.nife");
+  assert.equal(state.notifications.length, beforeNotifications);
+  assert.equal(state.saveCalls.length, 0);
+  await tick(80);
+  assert.equal(state.editCalls.length, 1);
+  assert.equal(state.execCalls.length, 1);
+});
+
+test("formatOnSave skips programmatic saves during manualSaveDepth", async (t) => {
+  const { api, state } = setup({
+    active: "examples/unformatted.nife",
+    files: { "examples/unformatted.nife": UNFORMATTED },
+    config: { formatOnSave: true, diagnoseOnSave: true },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup);
+  await tick();
+
+  let willSaveDuringBuild = null;
+  api.editor.save = async (path) => {
+    state.saveCalls.push(path);
+    willSaveDuringBuild = await api.__emitWillSave(path, state.files.get(path).text);
+    api.__emitSaved(path);
+    return true;
+  };
+  const result = await state.commands.get("arc-nife:build").run();
+  assert.equal(result.ok, true);
+  assert.equal(willSaveDuringBuild, UNFORMATTED);
+  assert.equal(state.editCalls.length, 0);
+  assert.equal(state.files.get("examples/unformatted.nife").text, UNFORMATTED);
+  assert.equal(state.execCalls.length, 1);
+  assert.ok(state.notifications.some((entry) => /Nife build succeeded/.test(entry.message)));
+  await tick(20);
+  assert.equal(state.execCalls.length, 1);
+});
+
+test("onWillSave formats when enabled and leaves disabled, unchanged or invalid content untouched", async () => {
+  {
+    const { api, state } = setup({
+      active: "examples/unformatted.nife",
+      files: { "examples/unformatted.nife": UNFORMATTED },
+      config: { formatOnSave: true, diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    const handlers = [...(state.editorHandlers.get("willSave") ?? [])];
+    assert.equal(handlers.length, 1);
+    assert.equal(await api.__emitWillSave("examples/unformatted.nife", UNFORMATTED), FORMATTED);
+    assert.equal(await api.__emitWillSave("README.md", "# Notes\n"), "# Notes\n");
+    const handler = handlers[0];
+    assert.equal(handler({ path: "examples/unformatted.nife", content: UNFORMATTED }), FORMATTED);
+    assert.equal(handler({ path: "examples/unformatted.nife", content: FORMATTED }), undefined);
+    assert.equal(handler({ path: "examples/invalid.nife", content: INVALID }), undefined);
+    assert.equal(state.editCalls.length, 0);
+    cleanup();
+  }
+  {
+    const { api, state } = setup({
+      active: "examples/unformatted.nife",
+      files: { "examples/unformatted.nife": UNFORMATTED },
+      config: { diagnoseOnSave: false },
+    });
+    const cleanup = await activate(api);
+    await tick();
+    const handler = [...(state.editorHandlers.get("willSave") ?? [])][0];
+    assert.ok(handler);
+    assert.equal(handler({ path: "examples/unformatted.nife", content: UNFORMATTED }), undefined);
+    assert.equal(await api.__emitWillSave("examples/unformatted.nife", UNFORMATTED), UNFORMATTED);
+    cleanup();
+  }
 });
