@@ -445,23 +445,21 @@ async function NifeActivate(api) {
     const oldLength = oldText.length;
     const newLength = newText.length;
     const clamped = Math.max(0, Math.min(oldLength, Math.trunc(offset)));
-    let prefix = 0;
-    const limit = Math.min(oldLength, newLength);
-    while (prefix < limit && oldText.charCodeAt(prefix) === newText.charCodeAt(prefix)) prefix += 1;
-    if (clamped <= prefix) return Math.min(newLength, clamped);
-    let suffix = 0;
-    const maxSuffix = limit - prefix;
-    while (
-      suffix < maxSuffix &&
-      oldText.charCodeAt(oldLength - 1 - suffix) === newText.charCodeAt(newLength - 1 - suffix)
-    ) suffix += 1;
-    const oldTail = oldLength - suffix;
-    if (clamped >= oldTail) return newLength - (oldLength - clamped);
-    const oldMiddle = oldTail - prefix;
-    const newMiddle = newLength - suffix - prefix;
-    if (oldMiddle <= 0 || newMiddle <= 0) return newLength - suffix;
-    const relative = (clamped - prefix) / oldMiddle;
-    return Math.max(0, Math.min(newLength, prefix + Math.round(relative * newMiddle)));
+    if (clamped === oldLength) return newLength;
+    let before = 0;
+    for (let i = 0; i < clamped; i += 1) {
+      if (!/\s/.test(oldText[i])) before += 1;
+    }
+    const atSignificant = !/\s/.test(oldText[clamped]);
+    const target = before + (atSignificant ? 1 : 0);
+    if (target === 0) return 0;
+    let seen = 0;
+    for (let i = 0; i < newLength; i += 1) {
+      if (/\s/.test(newText[i])) continue;
+      seen += 1;
+      if (seen === target) return atSignificant ? i : i + 1;
+    }
+    return newLength;
   }
 
   function restoreSelection(path, selection, oldText, newText) {
@@ -508,7 +506,9 @@ async function NifeActivate(api) {
       return { applied: false, path: path ?? null, reason: "inactive" };
     }
     const context = editorContextFor(path);
-    const text = editorTextFor(path, fallbackText);
+    const text = options.preferFallbackText && typeof fallbackText === "string"
+      ? fallbackText
+      : editorTextFor(path, fallbackText);
     if (typeof text !== "string") {
       logLine(`Could not read editor text: ${path}`);
       return { applied: false, path, reason: "unavailable" };
@@ -576,7 +576,10 @@ async function NifeActivate(api) {
     formattingPaths.add(path);
     let result = null;
     try {
-      result = await formatDocument(path, { fallbackText: typeof content === "string" ? content : undefined });
+      result = await formatDocument(path, {
+        fallbackText: typeof content === "string" ? content : undefined,
+        preferFallbackText: true,
+      });
     } catch (error) {
       logLine(`Format failed: ${errorMessage(error)}`);
       result = { applied: false, path, reason: "error", error: errorMessage(error) };
