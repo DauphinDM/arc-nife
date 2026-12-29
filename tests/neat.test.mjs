@@ -274,6 +274,14 @@ test("Neat UI editor supports add, move, duplicate, edit, mount and create app",
   api.files.writeBytes = async (p, bytes) => { if (p.endsWith("app.nwap")) writtenPack = bytes; state.files.set(p, { text: "binary", mtime: 1 }); };
   const controller = NifeNeat.createController(api, { document: doc, projectPath: "demo" });
   assert.equal(state.panels.get("ui-editor").title, "Neat UI Editor");
+  assert.equal(typeof controller.getState().selected, "string");
+  assert.equal(controller.selectedNode().tag, "heading");
+  const freshHost = doc.createElement("div");
+  const freshCleanup = controller.mount(freshHost);
+  const freshNodes = freshHost.walk();
+  assert.ok(freshNodes.some((node) => node.getAttribute("data-neat-action") === "remove-selected"), "inspector renders for initial selection");
+  assert.ok(freshNodes.some((node) => node.className.includes("neat-editor-inspector-head")));
+  freshCleanup();
   const rootKey = controller.getState().root.key;
   const added = controller.addElement("webview", rootKey);
   assert.equal(added.tag, "webview");

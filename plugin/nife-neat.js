@@ -726,37 +726,325 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   }
 
   const EDITOR_CSS = `
-.neat-editor { display:flex; flex-direction:column; height:100%; min-height:0; color:var(--app-fg, var(--vscode-foreground, #e6e6e6)); font-family:var(--font-ui, system-ui, sans-serif); font-size:13px; }
-.neat-editor button, .neat-editor input, .neat-editor textarea, .neat-editor select { font:inherit; color:inherit; }
-.neat-editor-header { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--app-border, #333); flex-wrap:wrap; }
-.neat-editor-header strong { margin-right:auto; }
-.neat-editor-btn { border:1px solid var(--app-border, #444); background:var(--app-surface-2, rgba(255,255,255,.06)); border-radius:6px; padding:5px 10px; cursor:pointer; }
-.neat-editor-btn:hover { border-color:var(--app-accent, #6b9bff); }
-.neat-editor-btn-primary { background:var(--app-accent, #2f6feb); border-color:var(--app-accent, #2f6feb); color:#fff; }
-.neat-editor-status { padding:4px 12px; color:var(--app-muted, #9aa7b5); min-height:22px; }
-.neat-editor-body { display:grid; grid-template-columns:180px minmax(0,1fr) 280px; gap:0; flex:1; min-height:0; }
-.neat-editor-palette, .neat-editor-inspector { overflow:auto; padding:8px; border-right:1px solid var(--app-border, #333); display:flex; flex-direction:column; gap:8px; }
-.neat-editor-inspector { border-right:0; border-left:1px solid var(--app-border, #333); }
-.neat-editor-group { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--app-muted, #9aa7b5); margin-top:6px; }
-.neat-editor-palette-item { border:1px solid var(--app-border, #444); border-radius:6px; padding:6px 8px; background:var(--app-surface, rgba(255,255,255,.03)); cursor:grab; display:flex; justify-content:space-between; gap:6px; }
-.neat-editor-palette-item[data-tag="webview"] { border-color:var(--app-accent, #6b9bff); }
-.neat-editor-center { display:flex; flex-direction:column; min-width:0; min-height:0; }
-.neat-editor-tree { overflow:auto; padding:8px; flex:1; min-height:0; }
-.neat-editor-preview { width:100%; height:220px; border:0; border-top:1px solid var(--app-border, #333); background:#fff; }
-.neat-editor-node { border:1px solid var(--app-border, #3a3a3a); border-radius:6px; margin:4px 0; padding:5px 6px 5px 10px; background:var(--app-surface, rgba(255,255,255,.03)); cursor:pointer; }
-.neat-editor-node.selected { border-color:var(--app-accent, #6b9bff); box-shadow:0 0 0 1px var(--app-accent, #6b9bff); }
-.neat-editor-node-head { display:flex; align-items:center; gap:6px; }
-.neat-editor-node-tag { font-weight:600; }
-.neat-editor-node-meta { color:var(--app-muted, #9aa7b5); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.neat-editor-children { margin-left:12px; padding-left:8px; border-left:1px dashed var(--app-border, #444); }
-.neat-editor-drop { border:1px dashed transparent; border-radius:4px; min-height:8px; margin:2px 0; text-align:center; font-size:10px; color:transparent; }
-.neat-editor-drop.dragover, .neat-editor-tree.dragover, .neat-editor-drop-inside.dragover { border-color:var(--app-accent, #6b9bff); background:rgba(47,111,235,.12); color:var(--app-muted, #9aa7b5); min-height:20px; }
-.neat-editor-field { display:flex; flex-direction:column; gap:3px; margin-bottom:6px; }
-.neat-editor-field label { font-size:11px; color:var(--app-muted, #9aa7b5); }
-.neat-editor-field input, .neat-editor-field textarea, .neat-editor-field select { width:100%; box-sizing:border-box; border:1px solid var(--app-border, #444); border-radius:5px; background:var(--app-input-bg, rgba(0,0,0,.18)); padding:4px 6px; }
-.neat-editor-css { min-height:120px; font-family:var(--font-code, monospace); }
-.neat-editor-actions { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
-@media (max-width:900px) { .neat-editor-body { grid-template-columns:1fr; overflow:auto; } .neat-editor-palette { max-height:150px; } }
+.neat-editor {
+  container: nife-neat / inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  color: var(--app-text, #e6e9ef);
+  background: var(--app-canvas, #0b0d12);
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: var(--font-md, 13px);
+  line-height: var(--leading-normal, 1.5);
+}
+.neat-editor *, .neat-editor *::before, .neat-editor *::after { box-sizing: border-box; }
+.neat-editor :where(button, input, textarea, select) { font: inherit; color: inherit; }
+.neat-editor :is(button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--app-focus-ring, var(--app-accent, #5aa9ff));
+  outline-offset: -1px;
+}
+.neat-editor button { cursor: pointer; }
+.neat-editor button:disabled { cursor: default; opacity: 0.45; }
+.neat-editor-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--app-border, #2a303a);
+  background: var(--app-surface, #12151c);
+}
+.neat-editor-brand { display: flex; align-items: baseline; gap: 8px; margin-right: auto; min-width: 0; }
+.neat-editor-brand strong { font-size: var(--font-lg, 14px); font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.neat-editor-brand-sub { color: var(--app-muted, #8a94a3); font-family: var(--font-code, monospace); font-size: var(--font-sm, 11px); white-space: nowrap; }
+.neat-editor-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.neat-editor-path {
+  width: 190px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--app-border, #2a303a);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--app-input, #0d1016);
+  color: var(--app-text, #e6e9ef);
+  font-family: var(--font-code, monospace);
+  font-size: var(--font-sm, 11px);
+}
+.neat-editor-path::placeholder { color: var(--app-muted, #8a94a3); }
+.neat-editor-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--app-border, #2a303a);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--app-raised, #1a1f28);
+  color: var(--app-text, #e6e9ef);
+  font-size: var(--font-sm, 12px);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.neat-editor-btn:hover:not(:disabled) { background: var(--app-hover, #232a35); border-color: var(--app-border, #3a4352); }
+.neat-editor-btn[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--app-accent, #5aa9ff) 55%, var(--app-border, #3a4352));
+  background: var(--app-selected, #182436);
+  color: var(--app-text, #e6e9ef);
+}
+.neat-editor-btn-primary {
+  border-color: var(--app-accent, #5aa9ff);
+  background: var(--app-accent, #5aa9ff);
+  color: var(--app-accent-text, #071018);
+  font-weight: 600;
+}
+.neat-editor-btn-primary:hover:not(:disabled) {
+  border-color: var(--app-accent-strong, var(--app-accent, #5aa9ff));
+  background: var(--app-accent-strong, var(--app-accent, #5aa9ff));
+}
+.neat-editor-btn-danger:hover:not(:disabled) { border-color: var(--app-error, #e06262); color: var(--app-error, #e06262); }
+.neat-editor-status {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--app-border, #2a303a);
+  background: var(--app-surface, #12151c);
+  color: var(--app-secondary, #a7b0bd);
+  font-size: var(--font-sm, 11px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.neat-editor-status::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--app-accent, #5aa9ff);
+  opacity: 0.85;
+}
+.neat-editor-body {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 300px;
+  grid-template-areas: "palette center inspector";
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--app-border, #2a303a);
+  overflow: hidden;
+}
+.neat-editor-palette, .neat-editor-center, .neat-editor-inspector { min-width: 0; min-height: 0; background: var(--app-surface, #12151c); }
+.neat-editor-palette {
+  grid-area: palette;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border, #2a303a) transparent;
+}
+.neat-editor-group, .neat-editor-section-title {
+  margin: 12px 6px 4px;
+  color: var(--app-muted, #8a94a3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.neat-editor-palette > .neat-editor-group:first-child { margin-top: 2px; }
+.neat-editor-palette-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--app-text, #e6e9ef);
+  font-size: var(--font-md, 13px);
+  text-align: left;
+  cursor: grab;
+  user-select: none;
+}
+.neat-editor-palette-item:hover { background: var(--app-hover, #232a35); }
+.neat-editor-palette-item:active { cursor: grabbing; }
+.neat-editor-palette-item[data-tag="webview"] { color: var(--app-accent, #5aa9ff); }
+.neat-editor-palette-glyph { color: var(--app-muted, #8a94a3); font-family: var(--font-code, monospace); font-size: 11px; }
+.neat-editor-center { grid-area: center; display: flex; flex-direction: column; overflow: hidden; background: var(--app-canvas, #0b0d12); }
+.neat-editor-tree-pane, .neat-editor-preview-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.neat-editor-tree-pane { flex: 1 1 auto; }
+.neat-editor-preview-pane {
+  flex: 0 0 42%;
+  min-height: 220px;
+  max-height: 62%;
+  border-top: 1px solid var(--app-border, #2a303a);
+  background: var(--app-surface, #12151c);
+}
+.neat-editor-pane-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--app-border, #2a303a);
+  background: var(--app-surface, #12151c);
+}
+.neat-editor-pane-title { color: var(--app-secondary, #a7b0bd); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.neat-editor-pane-hint { color: var(--app-muted, #8a94a3); font-size: var(--font-sm, 11px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.neat-editor-tree {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 12px 16px;
+  overflow: auto;
+  background: var(--app-canvas, #0b0d12);
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border, #2a303a) transparent;
+}
+.neat-editor-preview-body { flex: 1 1 auto; display: flex; min-height: 0; padding: 10px 12px 12px; background: var(--app-canvas, #0b0d12); }
+.neat-editor-preview {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--app-border, #2a303a);
+  border-radius: var(--radius-md, 8px);
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+.neat-editor-node-wrap { min-width: 0; }
+.neat-editor-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 2px 0;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--app-surface, #12151c);
+  cursor: pointer;
+  transition: background-color 0.1s ease, border-color 0.1s ease;
+}
+.neat-editor-tree > .neat-editor-node-wrap > .neat-editor-node { background: var(--app-raised, #1a1f28); }
+.neat-editor-node:hover { background: var(--app-hover, #232a35); }
+.neat-editor-node.selected {
+  border-color: color-mix(in srgb, var(--app-accent, #5aa9ff) 60%, var(--app-border, #2a303a));
+  background: var(--app-selected, #182436);
+}
+.neat-editor-node-head { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.neat-editor-node-tag { flex: none; color: var(--app-accent, #5aa9ff); font-family: var(--font-code, monospace); font-size: var(--font-sm, 12px); font-weight: 500; }
+.neat-editor-node[data-tag="ui"] .neat-editor-node-tag { color: var(--app-text, #e6e9ef); font-weight: 600; }
+.neat-editor-node-meta { color: var(--app-muted, #8a94a3); font-size: var(--font-sm, 11px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.neat-editor-children { margin-left: 12px; padding-left: 10px; border-left: 1px solid var(--app-border, #2a303a); }
+.neat-editor-drop {
+  min-height: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  color: transparent;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+  overflow: hidden;
+}
+.neat-editor-drop-inside { min-height: 18px; border: 1px dashed transparent; color: transparent; }
+.neat-editor-children:hover > .neat-editor-drop-inside { border-color: var(--app-border, #2a303a); color: var(--app-muted, #8a94a3); }
+.neat-editor-drop.dragover, .neat-editor-tree.dragover, .neat-editor-drop-inside.dragover {
+  min-height: 22px;
+  border: 1px dashed var(--app-accent, #5aa9ff);
+  background: color-mix(in srgb, var(--app-accent, #5aa9ff) 12%, transparent);
+  color: var(--app-secondary, #a7b0bd);
+}
+.neat-editor-inspector {
+  grid-area: inspector;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow: auto;
+  background: var(--app-surface, #12151c);
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border, #2a303a) transparent;
+}
+.neat-editor-inspector-head { display: flex; align-items: center; gap: 8px; margin-top: 0 !important; }
+.neat-editor-inspector-head .neat-editor-section-title { margin: 0; }
+.neat-editor-tag-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--app-raised, #1a1f28);
+  color: var(--app-accent, #5aa9ff);
+  font-family: var(--font-code, monospace);
+  font-size: var(--font-sm, 11px);
+}
+.neat-editor-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.neat-editor-actions .neat-editor-btn { height: 26px; padding: 0 8px; background: transparent; font-size: 11px; color: var(--app-secondary, #a7b0bd); }
+.neat-editor-actions .neat-editor-btn:hover:not(:disabled) { background: var(--app-hover, #232a35); color: var(--app-text, #e6e9ef); }
+.neat-editor-fields { display: flex; flex-direction: column; gap: 8px; }
+.neat-editor-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.neat-editor-field label { color: var(--app-muted, #8a94a3); font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.neat-editor-field input, .neat-editor-field textarea, .neat-editor-field select, .neat-editor-css {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--app-border, #2a303a);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--app-input, #0d1016);
+  color: var(--app-text, #e6e9ef);
+  font-size: var(--font-sm, 12px);
+  line-height: 1.4;
+}
+.neat-editor-field select { appearance: auto; }
+.neat-editor-field textarea { resize: vertical; min-height: 64px; }
+.neat-editor-field input::placeholder, .neat-editor-field textarea::placeholder { color: var(--app-muted, #8a94a3); }
+.neat-editor-inspector > .neat-editor-section-title { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--app-border, #2a303a); }
+.neat-editor-section-note { color: var(--app-muted, #8a94a3); font-weight: 400; letter-spacing: 0; text-transform: none; font-family: var(--font-code, monospace); }
+.neat-editor-css { min-height: 150px; font-family: var(--font-code, monospace); white-space: pre; tab-size: 2; resize: vertical; }
+.neat-editor ::-webkit-scrollbar { width: 10px; height: 10px; }
+.neat-editor ::-webkit-scrollbar-track { background: transparent; }
+.neat-editor ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--app-muted, #8a94a3) 35%, transparent); background-clip: padding-box; }
+.neat-editor-inspector > .neat-editor-btn { align-self: flex-start; }
+@media (prefers-reduced-motion: reduce) { .neat-editor * { transition: none !important; } }
+@container nife-neat (max-width: 1080px) {
+  .neat-editor-body {
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(170px, 36%);
+    grid-template-areas: "palette center" "palette inspector";
+  }
+  .neat-editor-inspector { border-top: 1px solid var(--app-border, #2a303a); }
+  .neat-editor-brand-sub { display: none; }
+  .neat-editor-path { width: 150px; }
+}
+@container nife-neat (max-width: 720px) {
+  .neat-editor { overflow: auto; }
+  .neat-editor-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(320px, 1fr) minmax(220px, auto);
+    grid-template-areas: "palette" "center" "inspector";
+    overflow: visible;
+  }
+  .neat-editor-palette { max-height: 150px; border-bottom: 1px solid var(--app-border, #2a303a); }
+}
 `;
 
   function normalizeProjectPath(value) {
@@ -781,7 +1069,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       disposed: false,
       roots: new Set(),
     };
-    state.selected = state.root.children[0]?.children?.[0] || state.root;
+    state.selected = state.root.children[0]?.children?.[0]?.key || state.root.key;
     const styleRemove = [];
     if (api?.ui?.addStyles) {
       try { const off = api.ui.addStyles(EDITOR_CSS); if (typeof off === "function") styleRemove.push(off); } catch {}
@@ -1037,9 +1325,9 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
           group = item.group;
           palette.appendChild(el("div", { className: "neat-editor-group" }, group));
         }
-        const button = el("div", { className: "neat-editor-palette-item", draggable: true, "data-tag": item.tag, title: `Drag or click to add ${item.label}` });
+        const button = el("button", { type: "button", className: "neat-editor-palette-item", draggable: true, "data-tag": item.tag, title: `Drag or click to add ${item.label}` });
         button.appendChild(el("span", {}, item.label));
-        button.appendChild(el("span", {}, item.container ? "▾" : "+"));
+        button.appendChild(el("span", { className: "neat-editor-palette-glyph", "aria-hidden": "true" }, item.container ? "▾" : "+"));
         button.addEventListener("dragstart", (event) => dragSet(event, { kind: "palette", tag: item.tag }));
         button.addEventListener("dragend", () => { state.dragging = null; });
         button.addEventListener("click", () => { try { addElement(item.tag); renderAll(); } catch (error) { state.status = error.message; renderStatus(); } });
@@ -1105,12 +1393,16 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       const panel = el("aside", { className: "neat-editor-inspector" });
       const node = selectedNode();
       if (!node) return panel;
-      panel.appendChild(el("div", { className: "neat-editor-group" }, `Inspector — <${node.tag}>`));
+      const head = el("div", { className: "neat-editor-inspector-head" });
+      head.appendChild(el("span", { className: "neat-editor-section-title" }, "Inspector"));
+      head.appendChild(el("code", { className: "neat-editor-tag-pill" }, `<${node.tag}>`));
+      panel.appendChild(head);
       const hit = findNode(node.key);
       if (hit && node.tag !== "ui") {
         const actions = el("div", { className: "neat-editor-actions" });
         const makeAction = (label, action, handler, disabled = false) => {
-          const button = el("button", { className: "neat-editor-btn", type: "button", "data-neat-action": action, disabled: disabled || undefined }, label);
+          const className = `neat-editor-btn${action === "remove-selected" ? " neat-editor-btn-danger" : ""}`;
+          const button = el("button", { className, type: "button", "data-neat-action": action, title: label, disabled: disabled || undefined }, label);
           button.addEventListener("click", () => { try { handler(); renderAll(); } catch (error) { state.status = error.message; renderStatus(); } });
           actions.appendChild(button);
         };
@@ -1122,6 +1414,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       }
       const common = [["id", "ID", "text"], ["class", "CSS classes", "text"], ["aria-label", "ARIA label", "text"]];
       const fields = [...common, ...(FIELD_DEFS[node.tag] || [])];
+      const fieldsWrap = el("div", { className: "neat-editor-fields" });
       for (const [name, label, type, choices] of fields) {
         const field = el("div", { className: "neat-editor-field" });
         field.appendChild(el("label", {}, label));
@@ -1147,7 +1440,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         } else control = el("input", { "data-prop": name, type, value: node.attrs[name] || "" });
         control.addEventListener("change", (event) => { updateAttr(name, event.target.value); renderAll(); });
         field.appendChild(control);
-        panel.appendChild(field);
+        fieldsWrap.appendChild(field);
       }
       if (TEXT_TAGS.has(node.tag)) {
         const field = el("div", { className: "neat-editor-field" });
@@ -1156,15 +1449,19 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         area.value = node.text || "";
         area.addEventListener("change", (event) => { updateText(event.target.value); renderAll(); });
         field.appendChild(area);
-        panel.appendChild(field);
+        fieldsWrap.appendChild(field);
       }
+      panel.appendChild(fieldsWrap);
       if (node.tag === "select") {
         const addOption = el("button", { className: "neat-editor-btn", type: "button" }, "+ Option");
         addOption.addEventListener("click", () => { node.children.push(defaultElement("option")); renderAll(); });
         panel.appendChild(addOption);
       }
-      panel.appendChild(el("div", { className: "neat-editor-group" }, "CSS — app.ui.css"));
-      const cssArea = el("textarea", { className: "neat-editor-css", "data-prop": "css", rows: "10", spellcheck: "false" });
+      const cssTitle = el("div", { className: "neat-editor-section-title" });
+      cssTitle.appendChild(el("span", {}, "Stylesheet"));
+      cssTitle.appendChild(el("span", { className: "neat-editor-section-note" }, "app.ui.css"));
+      panel.appendChild(cssTitle);
+      const cssArea = el("textarea", { className: "neat-editor-css", "data-prop": "css", rows: "10", spellcheck: "false", "aria-label": "Application CSS" });
       cssArea.value = state.css;
       cssArea.addEventListener("change", (event) => { updateCss(event.target.value); renderAll(); });
       panel.appendChild(cssArea);
@@ -1182,41 +1479,61 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       {
         const wrapper = el("section", { className: "neat-editor", "data-neat-editor": "true" });
         const header = el("header", { className: "neat-editor-header" });
-        header.appendChild(el("strong", {}, "Neat UI Editor"));
-        const pathInput = el("input", { "data-neat-role": "project-path", placeholder: "Project folder (optional)", value: state.projectPath });
+        const brand = el("div", { className: "neat-editor-brand" });
+        brand.appendChild(el("strong", {}, "Neat UI Editor"));
+        brand.appendChild(el("span", { className: "neat-editor-brand-sub" }, "XML + CSS"));
+        header.appendChild(brand);
+        const actions = el("div", { className: "neat-editor-header-actions" });
+        const pathInput = el("input", { className: "neat-editor-path", "data-neat-role": "project-path", placeholder: "Project folder (optional)", "aria-label": "Project folder", value: state.projectPath });
         pathInput.value = state.projectPath;
         pathInput.addEventListener("change", (event) => {
           try { setProjectPath(event.target.value); state.status = state.projectPath ? `Project folder: ${state.projectPath}.` : "Project folder: workspace root."; }
           catch (error) { state.status = error.message; }
           renderAll();
         });
-        header.appendChild(pathInput);
+        actions.appendChild(pathInput);
         const addBtn = (label, action, primary = false, handler = null) => {
           const btn = el("button", { type: "button", className: `neat-editor-btn${primary ? " neat-editor-btn-primary" : ""}`, "data-neat-action": action }, label);
           btn.addEventListener("click", async () => {
             try { if (handler) await handler(); } catch (error) { state.status = error.message; renderStatus(); renderAll(); }
           });
-          header.appendChild(btn);
+          actions.appendChild(btn);
           return btn;
         };
         addBtn("New", "new", false, () => newDocument());
         addBtn("Load", "load", false, async () => { if (await load()) renderAll(); });
-        addBtn("Preview", "preview", false, () => { state.preview = !state.preview; renderAll(); });
+        const previewBtn = addBtn("Preview", "preview", false, () => { state.preview = !state.preview; renderAll(); });
+        previewBtn.setAttribute("aria-pressed", state.preview ? "true" : "false");
         addBtn("Save", "save", false, async () => { await save(); renderAll(); });
         addBtn("Create App", "create", true, async () => { await save({ createApp: true }); renderAll(); });
+        header.appendChild(actions);
         wrapper.appendChild(header);
         wrapper.appendChild(el("div", { className: "neat-editor-status", "data-neat-role": "status" }, state.status));
         const body = el("div", { className: "neat-editor-body" });
         body.appendChild(renderPalette());
         const center = el("div", { className: "neat-editor-center" });
+        const treePane = el("section", { className: "neat-editor-tree-pane" });
+        const treeHead = el("div", { className: "neat-editor-pane-head" });
+        treeHead.appendChild(el("span", { className: "neat-editor-pane-title" }, "Structure"));
+        treeHead.appendChild(el("span", { className: "neat-editor-pane-hint" }, "Drag to reorder · click to inspect"));
+        treePane.appendChild(treeHead);
         const tree = el("div", { className: "neat-editor-tree", "data-neat-role": "tree" });
         tree.appendChild(renderNode(state.root));
         bindDrop(tree, state.root.key, state.root.children.length);
-        center.appendChild(tree);
+        treePane.appendChild(tree);
+        center.appendChild(treePane);
         if (state.preview) {
+          const previewPane = el("section", { className: "neat-editor-preview-pane" });
+          const previewHead = el("div", { className: "neat-editor-pane-head" });
+          previewHead.appendChild(el("span", { className: "neat-editor-pane-title" }, "Live preview"));
+          previewHead.appendChild(el("span", { className: "neat-editor-pane-hint" }, "sandboxed"));
+          previewPane.appendChild(previewHead);
+          const previewBody = el("div", { className: "neat-editor-preview-body" });
           const frame = el("iframe", { className: "neat-editor-preview", title: "Neat preview", sandbox: "" });
           frame.setAttribute("srcdoc", previewHtml());
-          center.appendChild(frame);
+          previewBody.appendChild(frame);
+          previewPane.appendChild(previewBody);
+          center.appendChild(previewPane);
         }
         body.appendChild(center);
         body.appendChild(renderInspector());
