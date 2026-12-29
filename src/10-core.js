@@ -207,11 +207,14 @@ const NifeCore = (() => {
     "if", "else", "while", "break", "continue", "return", "true", "false",
   ]);
 
+  const THREE_CHAR_OPS = new Map([
+    ["<<=", "<<="], [">>=", ">>="],
+  ]);
   const TWO_CHAR_OPS = new Map([
     ["&&", "&&"], ["||", "||"], ["==", "=="], ["!=", "!="],
     ["<=", "<="], [">=", ">="], ["<<", "<<"], [">>", ">>"],
     ["=>", "=>"], ["+=", "+="], ["-=", "-="], ["*=", "*="],
-    ["/=", "/="], ["%=", "%="],
+    ["/=", "/="], ["%=", "%="], ["&=", "&="], ["|=", "|="], ["^=", "^="],
   ]);
   const ONE_CHAR_OPS = new Set([
     "+", "-", "*", "/", "%", "&", "|", "^", "~", "!", "=",
@@ -451,6 +454,70 @@ const NifeCore = (() => {
             case "0":
               this.error(start, "E0105", "string literal cannot contain NUL", this.pos);
               break;
+            case "x": {
+              const readHex = () => {
+                const ch = this.peek(0);
+                if (ch >= "0" && ch <= "9") return ch.charCodeAt(0) - 48;
+                if (ch >= "a" && ch <= "f") return ch.charCodeAt(0) - 87;
+                if (ch >= "A" && ch <= "F") return ch.charCodeAt(0) - 55;
+                return -1;
+              };
+              const hi = readHex();
+              if (hi < 0) { this.error(start, "E0106", "invalid hex string escape", this.pos); break; }
+              this.advance();
+              const lo = readHex();
+              if (lo < 0) { this.error(start, "E0106", "invalid hex string escape", this.pos); break; }
+              this.advance();
+              const byte = (hi << 4) | lo;
+              if (byte === 0) this.error(start, "E0105", "string literal cannot contain NUL", this.pos);
+              else value += String.fromCharCode(byte);
+              break;
+            }
+            case "u": {
+              let code = 0;
+              let digits = 0;
+              const readHex = () => {
+                const ch = this.peek(0);
+                if (ch >= "0" && ch <= "9") return ch.charCodeAt(0) - 48;
+                if (ch >= "a" && ch <= "f") return ch.charCodeAt(0) - 87;
+                if (ch >= "A" && ch <= "F") return ch.charCodeAt(0) - 55;
+                return -1;
+              };
+              if (this.peek(0) === "{") {
+                this.advance();
+                let ok = true;
+                while (!this.atEnd() && this.peek(0) !== "}") {
+                  const v = readHex();
+                  if (v < 0 || ++digits > 6) { ok = false; break; }
+                  code = code * 16 + v;
+                  this.advance();
+                }
+                if (!ok || this.atEnd() || this.peek(0) !== "}" || digits === 0) {
+                  this.error(start, "E0106", "invalid unicode escape", this.pos);
+                  break;
+                }
+                this.advance();
+              } else {
+                let ok = true;
+                for (let i = 0; i < 4; i += 1) {
+                  const v = readHex();
+                  if (v < 0) { ok = false; break; }
+                  code = code * 16 + v;
+                  this.advance();
+                }
+                if (!ok) { this.error(start, "E0106", "invalid unicode escape", this.pos); break; }
+              }
+              if (code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+                this.error(start, "E0106", "invalid unicode scalar value", this.pos);
+                break;
+              }
+              if (code === 0) {
+                this.error(start, "E0105", "string literal cannot contain NUL", this.pos);
+                break;
+              }
+              value += String.fromCodePoint(code);
+              break;
+            }
             default:
               this.error(start, "E0106", "invalid string escape", this.pos);
               break;
@@ -504,6 +571,22 @@ const NifeCore = (() => {
         }
 
         const start = this.loc();
+        const three = c + this.peek(1) + this.peek(2);
+        if (THREE_CHAR_OPS.has(three)) {
+          this.advance();
+          this.advance();
+          this.advance();
+          tokens.push({
+            kind: three,
+            text: three,
+            value: null,
+            start: start.offset,
+            end: this.pos,
+            line: start.line,
+            col: start.col,
+          });
+          continue;
+        }
         const two = c + this.peek(1);
         if (TWO_CHAR_OPS.has(two)) {
           this.advance();
@@ -547,7 +630,7 @@ const NifeCore = (() => {
 
   // ---- parser ------------------------------------------------------------
 
-  const ASSIGN_OPS = new Set(["=", "+=", "-=", "*=", "/=", "%="]);
+  const ASSIGN_OPS = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]);
   const BINARY_PRECEDENCE = new Map([
     ["||", 1],
     ["&&", 2],
