@@ -305,11 +305,12 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       makeNode("col", { class: "app" }, "", [
         makeNode("heading", { level: "1" }, "Neat UI"),
         makeNode("text", { muted: "true" }, "Drag elements from the palette and style them with CSS."),
+        makeNode("input", { name: "input", placeholder: "Type here" }, ""),
+        makeNode("progress", { value: "40", max: "100" }, ""),
         makeNode("row", {}, "", [
           makeNode("button", { id: "run", action: "run", kind: "primary" }, "Run"),
           makeNode("button", { action: "close", kind: "ghost" }, "Close"),
         ]),
-        makeNode("webview", { id: "web", src: "https://example.com", title: "WebFrame", toolbar: "true" }, ""),
       ]),
     ];
     return root;
@@ -700,214 +701,8 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     return { manifest: { name, entry: "index.html", width, height }, html, css: finalCss, js: RUNTIME_JS, frames: '{"frames":true}\n', title };
   }
 
-  const crcTable = (() => {
-    const table = new Uint32Array(256);
-    for (let i = 0; i < 256; i += 1) {
-      let c = i;
-      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      table[i] = c >>> 0;
-    }
-    return table;
-  })();
-  function crc32(bytes) {
-    let crc = 0xffffffff;
-    for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-    return (crc ^ 0xffffffff) >>> 0;
-  }
-  function align16(value) { return (value + 15) & ~15; }
-  function packBytes(entries) {
-    const enc = new TextEncoder();
-    const mime = { ".html": 1, ".css": 2, ".js": 3, ".json": 4, ".svg": 5, ".png": 6, ".jpg": 7, ".jpeg": 7 };
-    const files = entries.map((entry) => {
-      const path = entry.path.replace(/^\/+/, "");
-      const ext = path.includes(".") ? path.slice(path.lastIndexOf(".")) : "";
-      if (!mime[ext]) throw new Error(`unsupported pack asset extension: ${path}`);
-      const data = typeof entry.data === "string" ? enc.encode(entry.data) : entry.data;
-      return { path, data, mime: mime[ext], crc: crc32(data) };
-    }).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-    const entryIndex = files.findIndex((file) => file.path === "index.html");
-    if (entryIndex < 0) throw new Error("pack requires index.html");
-    const dirSize = files.reduce((sum, file) => sum + 20 + enc.encode(file.path).length, 0);
-    const payloadOffset = align16(32 + dirSize);
-    let cursor = payloadOffset;
-    for (let i = 0; i < files.length; i += 1) {
-      files[i].offset = cursor;
-      cursor += files[i].data.length;
-      if (i + 1 < files.length) cursor = align16(cursor);
-    }
-    const total = cursor;
-    const out = new Uint8Array(total);
-    const view = new DataView(out.buffer);
-    out.set([0x4e, 0x57, 0x50, 0x4b], 0);
-    view.setUint16(4, 1, true); view.setUint16(6, 0, true);
-    view.setUint32(8, files.length, true); view.setUint32(12, entryIndex, true);
-    view.setBigUint64(16, BigInt(total), true); view.setUint32(24, payloadOffset, true); view.setUint32(28, 0, true);
-    let dir = 32;
-    for (const file of files) {
-      const pathBytes = enc.encode(file.path);
-      view.setUint16(dir, pathBytes.length, true); out[dir + 2] = file.mime; out[dir + 3] = 0;
-      view.setUint32(dir + 4, file.offset, true); view.setUint32(dir + 8, file.data.length, true);
-      view.setUint32(dir + 12, file.crc, true); view.setUint32(dir + 16, 0, true);
-      out.set(pathBytes, dir + 20); dir += 20 + pathBytes.length;
-    }
-    for (const file of files) out.set(file.data, file.offset);
-    return out;
-  }
-
   function nifeString(value) {
     return String(value ?? "").replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\r", "\\r");
-  }
-  function sourcePackPath(markupPath) {
-    const path = String(markupPath ?? "").replaceAll("\\", "/");
-    return /\.xml$/i.test(path) ? path.replace(/\.xml$/i, ".nwap") : path;
-  }
-  function packForBuilt(built) {
-    return packBytes([
-      { path: "index.html", data: built.html },
-      { path: "app.css", data: built.css },
-      { path: "app.js", data: built.js },
-      { path: "neat-frames.json", data: built.frames },
-    ]);
-  }
-  function stripNifeComments(text) {
-    const source = String(text ?? "");
-    let out = "";
-    let i = 0;
-    let inString = false;
-    let escaped = false;
-    while (i < source.length) {
-      const ch = source[i];
-      const next = source[i + 1];
-      if (inString) {
-        out += ch;
-        i += 1;
-        if (escaped) escaped = false;
-        else if (ch === "\\") escaped = true;
-        else if (ch === '"') inString = false;
-        continue;
-      }
-      if (ch === '"') { inString = true; out += ch; i += 1; continue; }
-      if (ch === "/" && next === "/") {
-        while (i < source.length && source[i] !== "\n") i += 1;
-        continue;
-      }
-      if (ch === "/" && next === "*") {
-        i += 2;
-        while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) i += 1;
-        i += 2;
-        continue;
-      }
-      out += ch;
-      i += 1;
-    }
-    return out;
-  }
-  function decodeNifeString(token) {
-    if (!/^"(?:[^"\\]|\\.)*"$/s.test(token)) return null;
-    try { return JSON.parse(token); } catch { return null; }
-  }
-  function splitNeatCallArgs(text, start) {
-    const args = [];
-    let current = "";
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    for (let i = start; i < text.length; i += 1) {
-      const ch = text[i];
-      if (inString) {
-        current += ch;
-        if (escaped) escaped = false;
-        else if (ch === "\\") escaped = true;
-        else if (ch === '"') inString = false;
-        continue;
-      }
-      if (ch === '"') { inString = true; current += ch; continue; }
-      if (ch === "(" || ch === "[" || ch === "{") { depth += 1; current += ch; continue; }
-      if (ch === ")" || ch === "]" || ch === "}") {
-        if (ch === ")" && depth === 0) { args.push(current.trim()); return args; }
-        depth -= 1;
-        current += ch;
-        continue;
-      }
-      if (ch === "," && depth === 0) { args.push(current.trim()); current = ""; continue; }
-      current += ch;
-    }
-    return null;
-  }
-  function extractNeatSourceRefs(sourceText) {
-    const cleaned = stripNifeComments(sourceText);
-    const refs = [];
-    const pattern = /\bNeat\s*\.\s*(Run|Open)\s*\(/g;
-    let match;
-    while ((match = pattern.exec(cleaned))) {
-      const args = splitNeatCallArgs(cleaned, pattern.lastIndex);
-      if (!args || args.length < 5) continue;
-      const markup = decodeNifeString(args[3]);
-      const stylesheet = decodeNifeString(args[4]);
-      if (markup === null || !/\.xml$/i.test(markup.trim())) continue;
-      refs.push({ method: match[1], markup: markup.trim(), stylesheet: stylesheet === null ? null : stylesheet.trim() });
-    }
-    return refs;
-  }
-  function normalizeSourcePath(value) {
-    const raw = String(value ?? "").trim().replaceAll("\\", "/");
-    if (!raw || raw.startsWith("/") || /^[A-Za-z]:\//.test(raw)) throw new Error("Neat source paths must stay inside the workspace.");
-    const parts = [];
-    for (const part of raw.split("/")) {
-      if (!part || part === ".") continue;
-      if (part === "..") throw new Error("Neat source paths must stay inside the workspace.");
-      parts.push(part);
-    }
-    return parts.join("/");
-  }
-  async function readWorkspaceSource(api, path) {
-    try {
-      const open = api?.editor?.getText?.(path);
-      if (typeof open === "string") return open;
-    } catch {}
-    return api.files.read(path);
-  }
-  async function prepareSourcePacks(api, sourceText) {
-    const refs = extractNeatSourceRefs(sourceText);
-    const prepared = [];
-    const seen = new Set();
-    for (const ref of refs) {
-      const markup = normalizeSourcePath(ref.markup);
-      const explicitCss = ref.stylesheet !== null;
-      const stylesheet = normalizeSourcePath(explicitCss ? ref.stylesheet : markup.replace(/\.xml$/i, ".css"));
-      const key = `${markup}\0${stylesheet}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      let xmlText;
-      try {
-        if (api?.files?.exists && !(await api.files.exists(markup))) throw new Error("file not found");
-        xmlText = await readWorkspaceSource(api, markup);
-      } catch (error) {
-        throw new Error(`Neat markup ${markup}: ${error?.message || error}`);
-      }
-      let cssText = "";
-      try {
-        const hasCss = !api?.files?.exists || await api.files.exists(stylesheet);
-        if (hasCss) cssText = await readWorkspaceSource(api, stylesheet);
-        else if (explicitCss) throw new Error("file not found");
-      } catch (error) {
-        throw new Error(`Neat stylesheet ${stylesheet}: ${error?.message || error}`);
-      }
-      let built;
-      try { built = compileUi(parseXml(xmlText), cssText); }
-      catch (error) { throw new Error(`Neat ${markup}: ${error?.message || error}`); }
-      const packPath = sourcePackPath(markup);
-      const packed = packForBuilt(built);
-      try {
-        if (api?.files?.writeBytes) await api.files.writeBytes(packPath, packed);
-        else if (api?.files?.write) await api.files.write(packPath, Array.from(packed).join(","));
-        else throw new Error("workspace files are unavailable");
-      } catch (error) {
-        throw new Error(`Neat pack ${packPath}: ${error?.message || error}`);
-      }
-      prepared.push({ markup, stylesheet, packPath });
-    }
-    return prepared;
   }
 
   const EDITOR_CSS = `
@@ -1469,25 +1264,13 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
       const rootDir = p.slice(0, -1);
       await ensureDir(rootDir);
       await ensureDir(`${p}src`);
-      await ensureDir(`${p}ui`);
-      await ensureDir(`${p}ui/web`);
-      const files = [
-        [`${p}src/app.ui.xml`, `${xml()}`],
-        [`${p}src/app.ui.css`, state.css],
-        [`${p}ui/webframe.json`, `${JSON.stringify(built.manifest, null, 2)}\n`],
-        [`${p}ui/web/index.html`, built.html],
-        [`${p}ui/web/app.css`, built.css],
-        [`${p}ui/web/app.js`, built.js],
-        [`${p}ui/web/neat-frames.json`, built.frames],
-      ];
-      for (const [path, content] of files) await writeText(path, content);
-      const packed = packForBuilt(built);
-      const packPath = sourcePackPath(`${p}src/app.ui.xml`);
-      if (api.files.writeBytes) await api.files.writeBytes(packPath, packed);
-      else await writeText(packPath, Array.from(packed).join(","));
+      const files = [`${p}src/app.ui.xml`, `${p}src/app.ui.css`];
+      await writeText(files[0], `${xml()}`);
+      await writeText(files[1], state.css);
       if (options.createApp) {
         await writeText(`${p}src/main.nife`, mainSource(), true);
-        await writeText(`${p}README.md`, `# ${built.manifest.name}\n\nNeat UI app generated with Arc Nife.\n\n- \`src/main.nife\` references only \`src/app.ui.xml\` and \`src/app.ui.css\`.\n- Edit them in the Nife UI Editor; Save refreshes the generated sidecar pack \`src/app.ui.nwap\`.\n- Arc rebuilds that sidecar before **Nife: Build Active File** and **Nife: Run Active File**.\n- Generated intermediate files live under \`ui/\`.\n`, false);
+        await writeText(`${p}README.md`, `# ${built.manifest.name}\n\nNeat UI app generated with Arc Nife. The interface renders natively from \`src/app.ui.xml\` and \`src/app.ui.css\`.\n\n- \`src/main.nife\` calls \`Neat.Run\` with the XML and CSS paths.\n- Edit \`src/app.ui.xml\` and \`src/app.ui.css\` in the Nife UI Editor; Save writes only those files.\n- Rendering is native to Nife, with no generated intermediates or sidecar packs. Embedded web content uses the platform WebView.\n`, false);
+        files.push(`${p}src/main.nife`, `${p}README.md`);
       }
       try { if (typeof api?.files?.refresh === "function") await api.files.refresh(); } catch {}
       if (options.createApp) {
@@ -1503,8 +1286,8 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         // Keep detection in sync when saving a new project into an empty workspace.
         state.uiProjects = [...new Set([...state.uiProjects, state.projectPath])].sort((a, b) => a.localeCompare(b));
       }
-      state.status = options.createApp ? `Created ${p || "workspace"} app (${files.length + 3} files).` : `Saved ${p}src/app.ui.xml, ${p}src/app.ui.css, and generated assets.`;
-      return { packPath, files: files.map(([path]) => path), built };
+      state.status = options.createApp ? `Created ${p || "workspace"} app (${files.length} files).` : `Saved ${p}src/app.ui.xml and ${p}src/app.ui.css.`;
+      return { files, built };
     }
     async function load() {
       const p = projectPrefix();
@@ -2177,8 +1960,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
   return {
     PALETTE, PALETTE_BY_TAG, ALLOWED_TAGS, BASE_CSS, RUNTIME_JS, EDITOR_CSS,
     DEVICE_PRESETS, DEVICE_PRESETS_BY_ID, aspectLabel,
-    parseXml, serializeXml, compileUi, packBytes, crc32, defaultRoot, defaultElement,
-    sourcePackPath, extractNeatSourceRefs, prepareSourcePacks,
+    parseXml, serializeXml, compileUi, defaultRoot, defaultElement,
     createController,
   };
 })();
