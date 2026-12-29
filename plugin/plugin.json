@@ -1,7 +1,7 @@
 {
   "id": "arc-nife",
   "name": "Nife",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Write, compile, run, debug, and build Neat UI apps for Nife in Arc with syntax highlighting, IntelliSense, diagnostics, breakpoints, stepping, locals, watches, and a drag-and-drop XML/CSS UI editor.",
   "main": "main.js",
   "author": "DauphinDM",
