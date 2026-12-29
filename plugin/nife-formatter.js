@@ -168,7 +168,7 @@ const NifeFormatter = (() => {
             continue;
           }
         }
-        const rawCandidate = (ch === "#") || (ch === "\\") || source.slice(i, lineEnd).trimEnd().endsWith("\\");
+        const rawCandidate = (ch === "#") || (ch === "\\");
         if (rawCandidate) {
           let cursor = i;
           let text = "";

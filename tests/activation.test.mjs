@@ -633,6 +633,37 @@ public void Main() {
   });
 });
 
+test("format command maps a cursor inside a collapsed block to its token", async (t) => {
+  const source = `using std;
+public void F(){Console.WriteLine("x");}
+`;
+  const expected = `using std;
+
+public void F() {
+    Console.WriteLine("x");
+}
+`;
+  const { api, state } = setup({
+    active: "examples/collapsed.nife",
+    files: { "examples/collapsed.nife": source },
+    config: { diagnoseOnSave: false },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup);
+  await tick();
+  const cursor = source.indexOf("Console");
+  state.editorCursorOffsets.set("examples/collapsed.nife", cursor);
+  state.editorSelections.set("examples/collapsed.nife", { from: cursor, to: cursor });
+  const result = await state.commands.get("arc-nife:format").run();
+  assert.equal(result.applied, true);
+  assert.equal(result.text, expected);
+  assert.deepEqual(state.selectionCalls.at(-1), {
+    path: "examples/collapsed.nife",
+    from: expected.indexOf("Console"),
+    to: expected.indexOf("Console"),
+  });
+});
+
 test("format command no-ops gracefully for inactive, formatted and invalid documents", async () => {
   {
     const { api, state } = setup({
@@ -825,6 +856,26 @@ test("formatOnSave formats a saved document, then diagnoses once without loops",
   await tick(80);
   assert.equal(state.editCalls.length, 1);
   assert.equal(state.execCalls.length, 1);
+});
+
+test("formatOnSave does not re-edit when onWillSave already supplied formatted content", async (t) => {
+  const { api, state } = setup({
+    active: "examples/unformatted.nife",
+    files: { "examples/unformatted.nife": UNFORMATTED },
+    config: { formatOnSave: true, diagnoseOnSave: false },
+  });
+  const cleanup = await activate(api);
+  t.after(() => cleanup);
+  await tick();
+
+  const savedContent = await api.__emitWillSave("examples/unformatted.nife", UNFORMATTED);
+  assert.equal(savedContent, FORMATTED);
+  for (const handler of [...(state.editorHandlers.get("saved") ?? [])]) {
+    handler({ path: "examples/unformatted.nife", content: savedContent });
+  }
+  await tick(30);
+  assert.equal(state.editCalls.length, 0);
+  assert.equal(state.files.get("examples/unformatted.nife").text, UNFORMATTED);
 });
 
 test("formatOnSave skips programmatic saves during manualSaveDepth", async (t) => {

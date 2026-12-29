@@ -184,6 +184,13 @@ test("preserves comment contents and string/char literals exactly", () => {
   assert.ok(formatted.includes("#[derive(Eq)]\n@inline\npublic struct Box<T: Named + Other> {"));
 });
 
+test("keeps line comments ending in backslashes safe", () => {
+  const source = "// C:\\\npublic void Main(){return;}\n";
+  const expected = "// C:\\\npublic void Main() {\n    return;\n}\n";
+  assert.equal(NifeFormatter.format(source), expected);
+  assert.equal(NifeFormatter.format(expected), expected);
+});
+
 test("places standalone, trailing and inline comments safely", () => {
   const source = [
     "private void F() {",
