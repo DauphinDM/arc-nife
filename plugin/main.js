@@ -4,12 +4,13 @@ import { NifeDocs } from "./nife-docs.js";
 import { NifeCore } from "./nife-core.js";
 import { NifeRuntime } from "./nife-interpreter.js";
 import { NifeWorkspace } from "./nife-workspace.js";
+import { NifeFormatter } from "./nife-formatter.js";
 import { NifeLanguage } from "./nife-language.js";
 import { NifeDebugger } from "./nife-debugger.js";
 import { NifeTemplates } from "./nife-templates.js";
 import { NifeNeat } from "./nife-neat.js";
 
-const __internals = { NifeDocs, NifeCore, NifeRuntime, NifeWorkspace, NifeLanguage, NifeDebugger, NifeTemplates, NifeNeat };
+const __internals = { NifeDocs, NifeCore, NifeRuntime, NifeWorkspace, NifeFormatter, NifeLanguage, NifeDebugger, NifeTemplates, NifeNeat };
 
 export async function activate(api) {
   return NifeActivate(api);

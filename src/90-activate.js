@@ -52,6 +52,7 @@ async function NifeActivate(api) {
   let lastNifePath = null;
   let debugTargetPath = null;
   let manualSaveDepth = 0;
+  const formattingPaths = new Set();
 
   const config = (key, fallback) => {
     try {
@@ -198,6 +199,11 @@ async function NifeActivate(api) {
         type: "boolean",
         default: true,
         description: "Compile .nife files on save and update editor diagnostics.",
+      },
+      formatOnSave: {
+        type: "boolean",
+        default: false,
+        description: "Format .nife files when saved.",
       },
       stopOnEntry: {
         type: "boolean",
@@ -349,6 +355,237 @@ async function NifeActivate(api) {
       quietBusy: true,
       silentNoMain: true,
     });
+  }
+
+  const formatSourceText = (text) => {
+    try {
+      if (NifeFormatter && typeof NifeFormatter.formatDetailed === "function") {
+        const result = NifeFormatter.formatDetailed(text);
+        if (result && typeof result === "object") {
+          const ok = result.ok !== false;
+          const formatted = typeof result.text === "string" ? result.text : text;
+          return { ok, text: formatted, error: ok ? null : result.error || "Formatting failed" };
+        }
+      }
+      const formatted = NifeFormatter.format(text);
+      return { ok: true, text: typeof formatted === "string" ? formatted : text, error: null };
+    } catch (error) {
+      return { ok: false, text, error: errorMessage(error) };
+    }
+  };
+
+  const isReadOnlyContext = (context) => Boolean(context) &&
+    (context.readOnly === true || context.readonly === true || context.isReadOnly === true);
+
+  const isReadOnlyError = (error) => {
+    const message = errorMessage(error);
+    return /read[-_ ]?only/i.test(message) || /read[-_ ]?only/i.test(String(error?.code ?? ""));
+  };
+
+  function editorContextFor(path) {
+    try {
+      if (typeof api.editor?.getContext === "function") {
+        const context = api.editor.getContext(path);
+        if (context) return context;
+      }
+    } catch {}
+    try {
+      const active = api.editor?.getActive?.();
+      if (active && (!active.path || active.path === path)) return active;
+    } catch {}
+    return null;
+  }
+
+  function editorTextFor(path, fallbackText) {
+    try {
+      if (typeof api.editor?.getText === "function") {
+        const text = api.editor.getText(path);
+        if (typeof text === "string") return text;
+      }
+    } catch {}
+    try {
+      const active = api.editor?.getActive?.();
+      if (active && active.path === path && typeof active.text === "string") return active.text;
+    } catch {}
+    return typeof fallbackText === "string" ? fallbackText : null;
+  }
+
+  function isReadOnlyPath(path, context) {
+    if (isReadOnlyContext(context)) return true;
+    try {
+      const active = api.editor?.getActive?.();
+      if (active && active.path === path && isReadOnlyContext(active)) return true;
+    } catch {}
+    return false;
+  }
+
+  function captureSelection(context) {
+    if (!context) return null;
+    const selection = context.selection;
+    if (selection && typeof selection.from === "number" && typeof selection.to === "number") {
+      return { from: selection.from, to: selection.to };
+    }
+    if (context.cursor && typeof context.cursor.offset === "number") {
+      return { from: context.cursor.offset, to: context.cursor.offset };
+    }
+    return null;
+  }
+
+  function mapOffsetThroughEdit(offset, oldText, newText) {
+    if (typeof offset !== "number" || !Number.isFinite(offset)) return null;
+    const oldLength = oldText.length;
+    const newLength = newText.length;
+    const clamped = Math.max(0, Math.min(oldLength, Math.trunc(offset)));
+    let prefix = 0;
+    const limit = Math.min(oldLength, newLength);
+    while (prefix < limit && oldText.charCodeAt(prefix) === newText.charCodeAt(prefix)) prefix += 1;
+    if (clamped <= prefix) return Math.min(newLength, clamped);
+    let suffix = 0;
+    const maxSuffix = limit - prefix;
+    while (
+      suffix < maxSuffix &&
+      oldText.charCodeAt(oldLength - 1 - suffix) === newText.charCodeAt(newLength - 1 - suffix)
+    ) suffix += 1;
+    const oldTail = oldLength - suffix;
+    if (clamped >= oldTail) return newLength - (oldLength - clamped);
+    const oldMiddle = oldTail - prefix;
+    const newMiddle = newLength - suffix - prefix;
+    if (oldMiddle <= 0 || newMiddle <= 0) return newLength - suffix;
+    const relative = (clamped - prefix) / oldMiddle;
+    return Math.max(0, Math.min(newLength, prefix + Math.round(relative * newMiddle)));
+  }
+
+  function restoreSelection(path, selection, oldText, newText) {
+    if (!selection || typeof api.editor?.setSelection !== "function") return;
+    try {
+      const from = mapOffsetThroughEdit(selection.from, oldText, newText);
+      const to = mapOffsetThroughEdit(selection.to, oldText, newText);
+      if (typeof from !== "number" || typeof to !== "number") return;
+      const start = Math.max(0, Math.min(newText.length, Math.min(from, to)));
+      const end = Math.max(0, Math.min(newText.length, Math.max(from, to)));
+      const result = api.editor.setSelection(start, end, path);
+      if (result && typeof result.then === "function") void Promise.resolve(result).catch(() => undefined);
+    } catch {}
+  }
+
+  async function applyDocumentEdit(path, oldText, newText, context) {
+    const range = { from: 0, to: oldText.length };
+    const edits = [{ range, text: newText }];
+    if (typeof api.editor?.applyEdits === "function") {
+      const version = context && typeof context.version === "number" ? context.version : undefined;
+      const result = version !== undefined
+        ? api.editor.applyEdits(edits, path, version)
+        : api.editor.applyEdits(edits, path);
+      if (result && typeof result.then === "function") await result;
+      return;
+    }
+    if (typeof api.editor?.replaceRange === "function") {
+      const result = api.editor.replaceRange(range, newText, path);
+      if (result && typeof result.then === "function") await result;
+      return;
+    }
+    if (typeof api.editor?.applyWorkspaceEdit === "function") {
+      await api.editor.applyWorkspaceEdit({ changes: { [path]: edits } });
+      return;
+    }
+    throw new Error("Editor does not support applying edits.");
+  }
+
+  async function formatDocument(path, options = {}) {
+    const command = options.command === true;
+    const fallbackText = typeof options.fallbackText === "string" ? options.fallbackText : undefined;
+    if (!path || !/\.nife$/i.test(String(path))) {
+      if (command) notify("Open a .nife file first.");
+      return { applied: false, path: path ?? null, reason: "inactive" };
+    }
+    const context = editorContextFor(path);
+    const text = editorTextFor(path, fallbackText);
+    if (typeof text !== "string") {
+      logLine(`Could not read editor text: ${path}`);
+      return { applied: false, path, reason: "unavailable" };
+    }
+    if (isReadOnlyPath(path, context)) {
+      logLine(`Cannot format read-only file: ${path}`);
+      if (command) {
+        setStatus("Nife: Format failed");
+        notify("Cannot format a read-only file.", { severity: "warning" });
+      }
+      return { applied: false, path, reason: "readonly" };
+    }
+    const result = formatSourceText(text);
+    if (!result.ok) {
+      const message = result.error || "Formatting failed";
+      logLine(`Format skipped: ${path}: ${message}`);
+      if (command) setStatus("Nife: Format failed");
+      return { applied: false, path, reason: "invalid", error: message };
+    }
+    const formatted = result.text;
+    if (formatted === text) {
+      if (command) {
+        setStatus("Nife: Already formatted");
+        logLine(`Already formatted: ${path}`);
+      }
+      return { applied: false, path, reason: "unchanged" };
+    }
+    const selection = captureSelection(context);
+    try {
+      await applyDocumentEdit(path, text, formatted, context);
+    } catch (error) {
+      if (isReadOnlyError(error)) {
+        logLine(`Cannot format read-only file: ${path}`);
+        if (command) {
+          setStatus("Nife: Format failed");
+          notify("Cannot format a read-only file.", { severity: "warning" });
+        }
+        return { applied: false, path, reason: "readonly" };
+      }
+      const message = errorMessage(error);
+      logLine(`Format failed: ${message}`);
+      if (command) {
+        setStatus("Nife: Format failed");
+        notify(`Format failed: ${message}`, { severity: "error" });
+      }
+      return { applied: false, path, reason: "error", error: message };
+    }
+    restoreSelection(path, selection, text, formatted);
+    setStatus("Nife: Formatted");
+    logLine(`Formatted ${path}`);
+    return { applied: true, path, text: formatted };
+  }
+
+  async function formatCommand(target) {
+    const path = await resolveActiveForCommand(target);
+    if (!path) return null;
+    return formatDocument(path, { command: true });
+  }
+
+  async function formatSavedPath(path, content) {
+    if (disposed || manualSaveDepth > 0) return null;
+    if (!path || !/\.nife$/i.test(String(path))) return null;
+    if (!configBool("formatOnSave", false)) return null;
+    if (formattingPaths.has(path)) return null;
+    formattingPaths.add(path);
+    let result = null;
+    try {
+      result = await formatDocument(path, { fallbackText: typeof content === "string" ? content : undefined });
+    } catch (error) {
+      logLine(`Format failed: ${errorMessage(error)}`);
+      result = { applied: false, path, reason: "error", error: errorMessage(error) };
+    } finally {
+      formattingPaths.delete(path);
+    }
+    if (!disposed) await diagnoseSaved(path);
+    return result;
+  }
+
+  function formatWillSaveContent(path, content) {
+    if (disposed || manualSaveDepth > 0) return undefined;
+    if (!path || !/\.nife$/i.test(String(path))) return undefined;
+    if (!configBool("formatOnSave", false)) return undefined;
+    if (typeof content !== "string") return undefined;
+    const result = formatSourceText(content);
+    if (!result.ok || result.text === content) return undefined;
+    return result.text;
   }
 
   function splitArgs(input, platform = "linux") {
@@ -624,6 +861,15 @@ async function NifeActivate(api) {
   }
 
   const language = NifeLanguage.register(api, { index });
+  try {
+    if (typeof api.languages?.registerFormattingProvider === "function") {
+      const off = api.languages.registerFormattingProvider(
+        { language: NifeLanguage.LANGUAGE_ID || "nife" },
+        { provideFormatting: ({ text }) => NifeFormatter.format(text) },
+      );
+      if (typeof off === "function") cleanupFns.push(off);
+    }
+  } catch {}
   const debuggerController = NifeDebugger.createController(api, {
     output,
     stopOnEntry: () => configBool("stopOnEntry", false),
@@ -777,6 +1023,7 @@ async function NifeActivate(api) {
 
   registerCommand("new-project", "Nife: New Project…", "Choose a Nife preset and create a project in the workspace.", () => templateController.openPanel());
   registerCommand("build", "Nife: Build Active File", "Compile the active .nife file with nifec.", () => buildCommand());
+  registerCommand("format", "Nife: Format Document", "Format the active .nife document.", () => formatCommand());
   registerCommand("run", "Nife: Run Active File", "Compile and run the active Nife program.", () => runCommand());
   registerCommand("run-with-args", "Nife: Run Active File with Arguments…", "Prompt for arguments, compile, and run.", () => runWithArgsCommand());
   registerCommand("run-in-terminal", "Nife: Run in Terminal", "Compile and launch the Nife program in an Arc terminal.", () => runInTerminalCommand());
@@ -818,6 +1065,7 @@ async function NifeActivate(api) {
     }
   };
   addKeybinding("build", "Ctrl+Shift+B");
+  addKeybinding("format", "Shift+Alt+F");
   addKeybinding("run", "Ctrl+F5");
   addKeybinding("debug.start", "F5");
   addKeybinding("debug.step-over", "F10");
@@ -986,10 +1234,27 @@ async function NifeActivate(api) {
     // ignore
   }
   try {
-    unsubscribe(api.editor.onDocumentSaved(({ path }) => {
+    if (typeof api.editor.onWillSave === "function") {
+      unsubscribe(api.editor.onWillSave((event) => {
+        if (!event || typeof event.path !== "string") return undefined;
+        return formatWillSaveContent(event.path, event.content);
+      }));
+    }
+  } catch {}
+  try {
+    unsubscribe(api.editor.onDocumentSaved((event) => {
+      const path = event && typeof event === "object" ? event.path : event;
       if (!path || !/\.nife$/i.test(path)) return;
+      const content = event && typeof event === "object" && typeof event.content === "string"
+        ? event.content
+        : undefined;
       scheduleIndexRefresh(80);
-      void diagnoseSaved(path);
+      if (configBool("formatOnSave", false) && manualSaveDepth === 0) {
+        if (disposed || formattingPaths.has(path)) return;
+        void formatSavedPath(path, content);
+      } else {
+        void diagnoseSaved(path);
+      }
     }));
   } catch {
     // ignore
