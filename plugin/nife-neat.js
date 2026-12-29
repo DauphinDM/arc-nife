@@ -754,6 +754,162 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     return out;
   }
 
+  function nifeString(value) {
+    return String(value ?? "").replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\r", "\\r");
+  }
+  function sourcePackPath(markupPath) {
+    const path = String(markupPath ?? "").replaceAll("\\", "/");
+    return /\.xml$/i.test(path) ? path.replace(/\.xml$/i, ".nwap") : path;
+  }
+  function packForBuilt(built) {
+    return packBytes([
+      { path: "index.html", data: built.html },
+      { path: "app.css", data: built.css },
+      { path: "app.js", data: built.js },
+      { path: "neat-frames.json", data: built.frames },
+    ]);
+  }
+  function stripNifeComments(text) {
+    const source = String(text ?? "");
+    let out = "";
+    let i = 0;
+    let inString = false;
+    let escaped = false;
+    while (i < source.length) {
+      const ch = source[i];
+      const next = source[i + 1];
+      if (inString) {
+        out += ch;
+        i += 1;
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') { inString = true; out += ch; i += 1; continue; }
+      if (ch === "/" && next === "/") {
+        while (i < source.length && source[i] !== "\n") i += 1;
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        i += 2;
+        while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) i += 1;
+        i += 2;
+        continue;
+      }
+      out += ch;
+      i += 1;
+    }
+    return out;
+  }
+  function decodeNifeString(token) {
+    if (!/^"(?:[^"\\]|\\.)*"$/s.test(token)) return null;
+    try { return JSON.parse(token); } catch { return null; }
+  }
+  function splitNeatCallArgs(text, start) {
+    const args = [];
+    let current = "";
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i += 1) {
+      const ch = text[i];
+      if (inString) {
+        current += ch;
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') { inString = true; current += ch; continue; }
+      if (ch === "(" || ch === "[" || ch === "{") { depth += 1; current += ch; continue; }
+      if (ch === ")" || ch === "]" || ch === "}") {
+        if (ch === ")" && depth === 0) { args.push(current.trim()); return args; }
+        depth -= 1;
+        current += ch;
+        continue;
+      }
+      if (ch === "," && depth === 0) { args.push(current.trim()); current = ""; continue; }
+      current += ch;
+    }
+    return null;
+  }
+  function extractNeatSourceRefs(sourceText) {
+    const cleaned = stripNifeComments(sourceText);
+    const refs = [];
+    const pattern = /\bNeat\s*\.\s*(Run|Open)\s*\(/g;
+    let match;
+    while ((match = pattern.exec(cleaned))) {
+      const args = splitNeatCallArgs(cleaned, pattern.lastIndex);
+      if (!args || args.length < 5) continue;
+      const markup = decodeNifeString(args[3]);
+      const stylesheet = decodeNifeString(args[4]);
+      if (markup === null || !/\.xml$/i.test(markup.trim())) continue;
+      refs.push({ method: match[1], markup: markup.trim(), stylesheet: stylesheet === null ? null : stylesheet.trim() });
+    }
+    return refs;
+  }
+  function normalizeSourcePath(value) {
+    const raw = String(value ?? "").trim().replaceAll("\\", "/");
+    if (!raw || raw.startsWith("/") || /^[A-Za-z]:\//.test(raw)) throw new Error("Neat source paths must stay inside the workspace.");
+    const parts = [];
+    for (const part of raw.split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") throw new Error("Neat source paths must stay inside the workspace.");
+      parts.push(part);
+    }
+    return parts.join("/");
+  }
+  async function readWorkspaceSource(api, path) {
+    try {
+      const open = api?.editor?.getText?.(path);
+      if (typeof open === "string") return open;
+    } catch {}
+    return api.files.read(path);
+  }
+  async function prepareSourcePacks(api, sourceText) {
+    const refs = extractNeatSourceRefs(sourceText);
+    const prepared = [];
+    const seen = new Set();
+    for (const ref of refs) {
+      const markup = normalizeSourcePath(ref.markup);
+      const explicitCss = ref.stylesheet !== null;
+      const stylesheet = normalizeSourcePath(explicitCss ? ref.stylesheet : markup.replace(/\.xml$/i, ".css"));
+      const key = `${markup}\0${stylesheet}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let xmlText;
+      try {
+        if (api?.files?.exists && !(await api.files.exists(markup))) throw new Error("file not found");
+        xmlText = await readWorkspaceSource(api, markup);
+      } catch (error) {
+        throw new Error(`Neat markup ${markup}: ${error?.message || error}`);
+      }
+      let cssText = "";
+      try {
+        const hasCss = !api?.files?.exists || await api.files.exists(stylesheet);
+        if (hasCss) cssText = await readWorkspaceSource(api, stylesheet);
+        else if (explicitCss) throw new Error("file not found");
+      } catch (error) {
+        throw new Error(`Neat stylesheet ${stylesheet}: ${error?.message || error}`);
+      }
+      let built;
+      try { built = compileUi(parseXml(xmlText), cssText); }
+      catch (error) { throw new Error(`Neat ${markup}: ${error?.message || error}`); }
+      const packPath = sourcePackPath(markup);
+      const packed = packForBuilt(built);
+      try {
+        if (api?.files?.writeBytes) await api.files.writeBytes(packPath, packed);
+        else if (api?.files?.write) await api.files.write(packPath, Array.from(packed).join(","));
+        else throw new Error("workspace files are unavailable");
+      } catch (error) {
+        throw new Error(`Neat pack ${packPath}: ${error?.message || error}`);
+      }
+      prepared.push({ markup, stylesheet, packPath });
+    }
+    return prepared;
+  }
+
   const EDITOR_CSS = `
 .neat-editor {
   container: nife-neat / inline-size;
@@ -1284,9 +1440,10 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     function generated() { return compileUi(state.root, state.css); }
     function mainSource() {
       const meta = generated().manifest;
-      const pack = `${projectPrefix()}app.nwap`;
-      const title = String(meta.name || meta.title || "Neat App").replaceAll("\\", "\\\\").replaceAll('"', '\\"');
-      return `using std;\nusing Neat;\n\npublic i32 Main() {\n    mut str pack = Args.Get(0);\n    if (Str.Length(pack) == 0) { pack = "${pack}"; }\n    return Neat.Run("${title}", ${meta.width}, ${meta.height}, pack);\n}\n`;
+      const markup = `${projectPrefix()}src/app.ui.xml`;
+      const stylesheet = `${projectPrefix()}src/app.ui.css`;
+      const title = nifeString(meta.name || meta.title || "Neat App");
+      return `using std;\nusing Neat;\n\npublic i32 Main() {\n    return Neat.Run("${title}", ${meta.width}, ${meta.height}, "${nifeString(markup)}", "${nifeString(stylesheet)}");\n}\n`;
     }
     async function writeText(path, content, overwrite = true) {
       if (!api?.files) throw new Error("Workspace files are unavailable.");
@@ -1324,18 +1481,13 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         [`${p}ui/web/neat-frames.json`, built.frames],
       ];
       for (const [path, content] of files) await writeText(path, content);
-      const packed = packBytes([
-        { path: "index.html", data: built.html },
-        { path: "app.css", data: built.css },
-        { path: "app.js", data: built.js },
-        { path: "neat-frames.json", data: built.frames },
-      ]);
-      const packPath = `${p}app.nwap`;
+      const packed = packForBuilt(built);
+      const packPath = sourcePackPath(`${p}src/app.ui.xml`);
       if (api.files.writeBytes) await api.files.writeBytes(packPath, packed);
       else await writeText(packPath, Array.from(packed).join(","));
       if (options.createApp) {
         await writeText(`${p}src/main.nife`, mainSource(), true);
-        await writeText(`${p}README.md`, `# ${built.manifest.name}\n\nNeat UI app generated with Arc Nife.\n\n- Edit \`src/app.ui.xml\` and \`src/app.ui.css\` in the Nife UI Editor.\n- Build the Nife host with **Nife: Build Active File** and run it with **Nife: Run Active File**.\n- The editor writes \`app.nwap\` and generated \`ui/web/\` assets.\n`, false);
+        await writeText(`${p}README.md`, `# ${built.manifest.name}\n\nNeat UI app generated with Arc Nife.\n\n- \`src/main.nife\` references only \`src/app.ui.xml\` and \`src/app.ui.css\`.\n- Edit them in the Nife UI Editor; Save refreshes the generated sidecar pack \`src/app.ui.nwap\`.\n- Arc rebuilds that sidecar before **Nife: Build Active File** and **Nife: Run Active File**.\n- Generated intermediate files live under \`ui/\`.\n`, false);
       }
       try { if (typeof api?.files?.refresh === "function") await api.files.refresh(); } catch {}
       if (options.createApp) {
@@ -1351,7 +1503,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
         // Keep detection in sync when saving a new project into an empty workspace.
         state.uiProjects = [...new Set([...state.uiProjects, state.projectPath])].sort((a, b) => a.localeCompare(b));
       }
-      state.status = options.createApp ? `Created ${p || "workspace"} app (${files.length + 3} files including app.nwap).` : `Saved ${p}src/app.ui.xml, ${p}src/app.ui.css, and ${p}app.nwap.`;
+      state.status = options.createApp ? `Created ${p || "workspace"} app (${files.length + 3} files).` : `Saved ${p}src/app.ui.xml, ${p}src/app.ui.css, and generated assets.`;
       return { packPath, files: files.map(([path]) => path), built };
     }
     async function load() {
@@ -2026,6 +2178,7 @@ html, body { margin: 0; min-height: 100%; font-family: var(--neat-font); backgro
     PALETTE, PALETTE_BY_TAG, ALLOWED_TAGS, BASE_CSS, RUNTIME_JS, EDITOR_CSS,
     DEVICE_PRESETS, DEVICE_PRESETS_BY_ID, aspectLabel,
     parseXml, serializeXml, compileUi, packBytes, crc32, defaultRoot, defaultElement,
+    sourcePackPath, extractNeatSourceRefs, prepareSourcePacks,
     createController,
   };
 })();

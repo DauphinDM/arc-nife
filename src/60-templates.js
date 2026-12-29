@@ -136,13 +136,13 @@ const NifeTemplates = (() => {
       name: "Neat UI App",
       category: "Desktop",
       tagline: "Modern XML + CSS desktop app with an embedded WebFrame page.",
-      description: "A polished native window built with the optional Neat library. Design the layout in XML, style it with CSS, embed online pages with WebFrame, and edit everything visually in the Neat UI Editor. app.nwap is the prebuilt WebFrame asset pack that makes the starter run immediately.",
+      description: "A polished native window built with the optional Neat library. Design the layout in XML, style it with CSS, embed online pages with WebFrame, and edit everything visually in the Neat UI Editor. Nife source references only the markup and stylesheet; the runtime pack is generated automatically.",
       tone: "accent",
       icon: "layout",
       defaultName: "neat-app",
       requires: "Needs the optional Neat library and the WebFrame helper (WebKitGTK 4.1 on Linux, WebView2 on Windows).",
       modules: ["std", "Neat"],
-      highlights: ["XML + CSS layout", "Embedded WebFrame page", "Live visual editor", "Prebuilt app.nwap pack"],
+      highlights: ["XML + CSS layout", "Embedded WebFrame page", "Live visual editor", "Automatic build from markup + CSS"],
       debuggable: false,
       runtimeNote: "This preset calls native WebFrame functions through \`Neat\`, so the source interpreter debugger cannot execute it. Use Run instead.",
       files(vars) {
@@ -182,17 +182,16 @@ button { min-width: 120px; }
           { path: "app.js", data: built.js },
           { path: "neat-frames.json", data: built.frames },
         ]);
+        const markupPath = `${folder}/src/app.ui.xml`;
+        const stylesheetPath = `${folder}/src/app.ui.css`;
         return {
           "src/main.nife": `using std;
 using Neat;
 
-// app.nwap is the WebFrame asset pack (NWPK) read by WebFrame at runtime.
-// Rebuild it from src/app.ui.xml and src/app.ui.css with the Neat UI Editor or:
-//   python3 tools/neat/neat.py build src/app.ui.xml --css src/app.ui.css -o ui --pack app.nwap
+// Neat compiles the markup + stylesheet and loads the generated runtime asset.
+// Arc refreshes that asset from these source files before every Build/Run.
 public i32 Main() {
-    mut str pack = Args.Get(0);
-    if (Str.Length(pack) == 0) { pack = "${folder}/app.nwap"; }
-    return Neat.Run("${title}", 1120, 720, pack);
+    return Neat.Run("${title}", 1120, 720, "${markupPath}", "${stylesheetPath}");
 }
 `,
           "README.md": commonReadme(
@@ -200,20 +199,26 @@ public i32 Main() {
             vars,
             `Neat UI App is a declarative desktop UI built from XML and CSS on top of Nife.WebFrame.
 
-## UI pack: app.nwap
+## Markup, stylesheet, and the generated pack
 
-\`app.nwap\` is the WebFrame asset pack that holds the compiled interface: \`index.html\`, \`app.css\`, \`app.js\`, and the \`neat-frames.json\` option marker. WebFrame reads this pack instead of loading loose files from disk. The preset ships a ready-to-run pack; saving in the Neat UI Editor rewrites \`src/app.ui.xml\`, \`src/app.ui.css\`, and \`app.nwap\`.
+\`src/main.nife\` references only \`src/app.ui.xml\` and \`src/app.ui.css\`:
+
+\`\`\`nife
+return Neat.Run("${vars.title}", 1120, 720, "${markupPath}", "${stylesheetPath}");
+\`\`\`
+
+Arc compiles those files into the generated sidecar \`src/app.ui.nwap\` before **Build** or **Run**; the Neat UI Editor refreshes it on **Save**. The sidecar is a WebFrame runtime asset (\`index.html\`, \`app.css\`, \`app.js\`, and the \`neat-frames.json\` option marker), not a source file and never referenced from Nife. The preset ships it prebuilt so the compiled app also runs directly from a terminal.
 
 - Edit the interface visually with **Nife: Open UI Editor**.
-- Or rebuild the pack from the terminal (run from this folder):
+- Or rebuild the sidecar from the terminal (run from this folder):
   \`\`\`sh
-  python3 /path/to/nife/tools/neat/neat.py build src/app.ui.xml --css src/app.ui.css -o ui --pack app.nwap
+  python3 /path/to/nife/tools/neat/neat.py build src/app.ui.xml --css src/app.ui.css -o ui --pack src/app.ui.nwap
   \`\`\`
-- Run from the workspace root with \`./build/nife/main ${folder}/app.nwap\`, or from inside this folder with \`../build/nife/main app.nwap\`.`,
+- Compile with the command below, then run \`./build/nife/main\` from the workspace root (or \`../build/nife/main\` from this folder).`,
           ),
           "src/app.ui.xml": `${NifeNeat.serializeXml(root)}\n`,
           "src/app.ui.css": css,
-          "app.nwap": pack,
+          "src/app.ui.nwap": pack,
         };
       },
     },

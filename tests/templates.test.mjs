@@ -164,7 +164,7 @@ test("every preset renders main and README with unique content", () => {
     assert.equal(paths[0], "src/main.nife");
     assert.equal(paths[1], "README.md");
     if (preset.id === "neat-ui") {
-      assert.deepEqual(paths, ["src/main.nife", "README.md", "src/app.ui.xml", "src/app.ui.css", "app.nwap"]);
+      assert.deepEqual(paths, ["src/main.nife", "README.md", "src/app.ui.xml", "src/app.ui.css", "src/app.ui.nwap"]);
       assert.ok(files[4].content instanceof Uint8Array);
       assert.equal(Buffer.from(files[4].content.slice(0, 4)).toString("ascii"), "NWPK");
     } else if (preset.id === "webframe") {
@@ -177,8 +177,8 @@ test("every preset renders main and README with unique content", () => {
     const main = files[0].content;
     if (preset.id === "neat-ui") {
       assert.match(main, /using Neat;/);
-      assert.match(main, /Neat\.Run\("My App", 1120, 720, pack\)/);
-      assert.match(main, /my-app\/app\.nwap/);
+      assert.match(main, /Neat\.Run\("My App", 1120, 720, "my-app\/src\/app\.ui\.xml", "my-app\/src\/app\.ui\.css"\)/);
+      assert.doesNotMatch(main, /nwap/);
     } else if (preset.id === "webframe") {
       assert.match(main, /using WebFrame;/);
       assert.match(main, /WebFrame\.Run\("My App", 1024, 700, pack\)/);
@@ -211,8 +211,9 @@ test("every preset renders main and README with unique content", () => {
   assert.match(neatFiles[2].content, /<webview/);
   assert.match(neatFiles[3].content, /\.shell \{ flex: 1; min-height: 0; \}/);
   assert.match(neatFiles[1].content, /native WebFrame functions/);
-  assert.match(neatFiles[1].content, /UI pack: app\.nwap/);
-  assert.match(neatFiles[1].content, /WebFrame asset pack/);
+  assert.match(neatFiles[1].content, /Markup, stylesheet, and the generated pack/);
+  assert.match(neatFiles[1].content, /src\/app\.ui\.nwap/);
+  assert.match(neatFiles[1].content, /WebFrame runtime asset/);
   assert.doesNotMatch(neatFiles[1].content, /\*\*Debug\*\* \(`F5`\)/);
   const webFiles = NifeTemplates.renderPresetFiles("webframe", "My App");
   assert.match(webFiles[2].content, /"name": "My App"/);
@@ -268,9 +269,10 @@ test("Neat UI preset writes a runnable project and offers Open UI Editor callbac
     "neat-demo/README.md",
     "neat-demo/src/app.ui.xml",
     "neat-demo/src/app.ui.css",
-    "neat-demo/app.nwap",
+    "neat-demo/src/app.ui.nwap",
   ]);
-  assert.ok(mock.state.files.has("neat-demo/app.nwap"));
+  assert.ok(mock.state.files.has("neat-demo/src/app.ui.nwap"));
+  assert.equal(mock.state.files.has("neat-demo/app.nwap"), false);
   assert.equal(mock.state.activeEditorPath, "neat-demo/src/main.nife");
 
   const mock2 = createMockArc({ files: {} });
@@ -583,7 +585,8 @@ test("preset templates compile and run with real nifec", async (t) => {
       await fs.writeFile(target, file.content);
     }
     if (preset.id === "neat-ui" || preset.id === "webframe") {
-      const packed = await fs.readFile(path.join(workspace, name, "app.nwap"));
+      const packRel = preset.id === "neat-ui" ? "src/app.ui.nwap" : "app.nwap";
+      const packed = await fs.readFile(path.join(workspace, name, packRel));
       assert.equal(packed.subarray(0, 4).toString("ascii"), "NWPK");
     }
     const output = path.join(workspace, `bin-${preset.id}`);

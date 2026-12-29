@@ -267,12 +267,45 @@ test("Neat JS packer writes valid NWPK v1 packs for generated assets", async (t)
   }
 });
 
+test("Neat source references prepare sidecar packs from markup and stylesheet", async () => {
+  const source = `using std;
+using Neat;
+// Neat.Run("Old", 100, 100, "missing.ui.xml", "missing.ui.css");
+/* Neat.Open("Old", 100, 100, "missing.ui.xml", "missing.ui.css"); */
+public i32 Main() {
+    return Neat.Run("Demo", 700, 500, "demo/src/app.ui.xml", "demo/src/app.ui.css");
+}
+`;
+  assert.equal(NifeNeat.sourcePackPath("demo/src/app.ui.xml"), "demo/src/app.ui.nwap");
+  assert.equal(NifeNeat.sourcePackPath("demo/app.nwap"), "demo/app.nwap");
+  assert.deepEqual(NifeNeat.extractNeatSourceRefs(source), [{ method: "Run", markup: "demo/src/app.ui.xml", stylesheet: "demo/src/app.ui.css" }]);
+  const mock = createMockArc({ files: {
+    "demo/src/app.ui.xml": '<ui title="Sidecar" width="700" height="500"><col><heading level="1">Sidecar</heading></col></ui>',
+    "demo/src/app.ui.css": ".app { gap: 9px; }",
+  } });
+  const writes = new Map();
+  mock.api.files.writeBytes = async (p, bytes) => { writes.set(p, bytes); mock.state.files.set(p, { text: "binary", mtime: 1 }); };
+  const prepared = await NifeNeat.prepareSourcePacks(mock.api, source);
+  assert.deepEqual(prepared, [{ markup: "demo/src/app.ui.xml", stylesheet: "demo/src/app.ui.css", packPath: "demo/src/app.ui.nwap" }]);
+  const bytes = writes.get("demo/src/app.ui.nwap");
+  assert.ok(bytes && Buffer.from(bytes.slice(0, 4)).toString("ascii") === "NWPK");
+  assert.equal(writes.has("demo/app.nwap"), false);
+  await assert.rejects(
+    () => NifeNeat.prepareSourcePacks(mock.api, 'using Neat; public i32 Main() => Neat.Run("Demo", 700, 500, "missing/src/app.ui.xml", "missing/src/app.ui.css");'),
+    /Neat markup missing\/src\/app\.ui\.xml/,
+  );
+  await assert.rejects(
+    () => NifeNeat.prepareSourcePacks(mock.api, 'using Neat; public i32 Main() => Neat.Run("Demo", 700, 500, "demo/src/app.ui.xml", "../outside.css");'),
+    /inside the workspace/,
+  );
+});
+
 test("Neat UI editor supports add, move, duplicate, edit, mount and create app", async () => {
   const mock = createMockArc({ files: {} });
   const { api, state } = mock;
   const doc = new FakeDocument();
   let writtenPack = null;
-  api.files.writeBytes = async (p, bytes) => { if (p.endsWith("app.nwap")) writtenPack = bytes; state.files.set(p, { text: "binary", mtime: 1 }); };
+  api.files.writeBytes = async (p, bytes) => { if (p.endsWith("app.ui.nwap")) writtenPack = bytes; state.files.set(p, { text: "binary", mtime: 1 }); };
   const controller = NifeNeat.createController(api, { document: doc, projectPath: "demo" });
   assert.equal(state.panels.get("ui-editor").title, "Neat UI Editor");
   assert.equal(typeof controller.getState().selected, "string");
@@ -334,13 +367,14 @@ test("Neat UI editor supports add, move, duplicate, edit, mount and create app",
 
   await controller.save({ createApp: true });
   const files = [...state.files.keys()];
-  for (const expected of ["demo/src/app.ui.xml", "demo/src/app.ui.css", "demo/src/main.nife", "demo/ui/webframe.json", "demo/ui/web/index.html", "demo/ui/web/app.css", "demo/ui/web/app.js", "demo/ui/web/neat-frames.json", "demo/app.nwap"]) {
+  for (const expected of ["demo/src/app.ui.xml", "demo/src/app.ui.css", "demo/src/main.nife", "demo/ui/webframe.json", "demo/ui/web/index.html", "demo/ui/web/app.css", "demo/ui/web/app.js", "demo/ui/web/neat-frames.json", "demo/src/app.ui.nwap"]) {
     assert.ok(files.includes(expected), `missing ${expected}`);
   }
+  assert.equal(files.includes("demo/app.nwap"), false, "root app.nwap is no longer generated");
   const main = await api.files.read("demo/src/main.nife");
   assert.match(main, /using Neat;/);
-  assert.match(main, /Neat\.Run\(/);
-  assert.match(main, /"demo\/app\.napw"|"demo\/app\.nwap"/);
+  assert.match(main, /Neat\.Run\("Neat App", 960, 640, "demo\/src\/app\.ui\.xml", "demo\/src\/app\.ui\.css"\)/);
+  assert.doesNotMatch(main, /nwap/);
   assert.ok(writtenPack && Buffer.from(writtenPack.slice(0, 4)).toString("ascii") === "NWPK");
   const nifec = path.join(NIFE_REPO, "build", "nifec");
   if (await fs.stat(nifec).then(() => true, () => false)) {
@@ -423,7 +457,7 @@ test("Neat editor detects workspace UI apps, auto-loads them, and ignores non-UI
   const mock = createMockArc({ files: {
     "apps/detected/src/app.ui.xml": '<ui title="Detected UI" width="800" height="600"><col><text>Loaded from workspace</text></col></ui>',
     "apps/detected/src/app.ui.css": ".detected { color: red; }",
-    "apps/detected/src/main.nife": 'using Neat; public i32 Main() => Neat.Run("Detected UI", 800, 600, "apps/detected/app.nwap");',
+    "apps/detected/src/main.nife": 'using Neat; public i32 Main() => Neat.Run("Detected UI", 800, 600, "apps/detected/src/app.ui.xml", "apps/detected/src/app.ui.css");',
     "plain/src/main.nife": "using std; public i32 Main() => 0;",
   } });
   const doc = new FakeDocument();
