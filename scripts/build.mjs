@@ -12,13 +12,14 @@ const MODULES = [
   { file: "40-language.js", output: "nife-language.js", symbol: "NifeLanguage", uses: ["NifeDocs", "NifeCore"] },
   { file: "50-debugger.js", output: "nife-debugger.js", symbol: "NifeDebugger", uses: ["NifeCore", "NifeRuntime"] },
   { file: "60-templates.js", output: "nife-templates.js", symbol: "NifeTemplates", uses: ["NifeCore"] },
-  { file: "90-activate.js", output: "nife-activate.js", symbol: "NifeActivate", uses: ["NifeCore", "NifeDebugger", "NifeLanguage", "NifeTemplates", "NifeWorkspace"] },
+  { file: "65-neat.js", output: "nife-neat.js", symbol: "NifeNeat", uses: [] },
+  { file: "90-activate.js", output: "nife-activate.js", symbol: "NifeActivate", uses: ["NifeCore", "NifeDebugger", "NifeLanguage", "NifeNeat", "NifeTemplates", "NifeWorkspace"] },
 ];
 const STYLES = [
   { source: "50-debugger.css", output: "debugger.css", importer: "nife-debugger.js" },
   { source: "60-templates.css", output: "templates.css", importer: "nife-templates.js" },
 ];
-const INTERNALS = ["NifeDocs", "NifeCore", "NifeRuntime", "NifeWorkspace", "NifeLanguage", "NifeDebugger", "NifeTemplates"];
+const INTERNALS = ["NifeDocs", "NifeCore", "NifeRuntime", "NifeWorkspace", "NifeLanguage", "NifeDebugger", "NifeTemplates", "NifeNeat"];
 
 async function exists(file) {
   try {

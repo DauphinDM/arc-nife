@@ -8,7 +8,7 @@
 
 # Arc Nife
 
-Write, build, run, and debug [Nife](https://github.com/DauphinDM/nife) programs in [Arc](https://github.com/TibeDev/arc-editor). The plugin adds syntax highlighting, completion, hover docs, signature help, go-to-definition, workspace symbols, and compiler diagnostics for `.nife` files.
+Write, build, run, and debug [Nife](https://github.com/DauphinDM/nife) programs in [Arc](https://github.com/TibeDev/arc-editor). The plugin adds syntax highlighting, completion, hover docs, signature help, go-to-definition, workspace symbols, compiler diagnostics, and a drag-and-drop Neat XML/CSS UI editor for `.nife` files.
 
 ## Quick start
 
@@ -41,6 +41,19 @@ Press `Ctrl+F5` to run Pulse, a sample developer activity dashboard. Use `↑` a
 
 For a headless check, choose **Nife: Run Active File with Arguments…** and enter `--test`. The preset omits the **Debug** action because the interpreter can't execute native SDL2 calls.
 
+## Build a UI with the Neat editor
+
+Select **Nife UI Editor** on the toolbar, or run **Nife: Open UI Editor** from the command palette. The editor is optional and does not change existing Nife projects.
+
+- Drag elements from the palette into the tree, or click a palette item to add it inside the selected container. Supported layout containers are row, column, grid, panel, card, and scroll; text elements are heading, text, label, and badge; controls are button, input, text area, checkbox, select, slider, and progress; media includes image, divider, spacer, and **WebFrame** (`webview`/`webframe`).
+- Select any node to edit its attributes, text, and CSS classes. Reorder with drag-and-drop or the Up/Down buttons, duplicate or remove nodes, and edit app CSS in the same inspector. The live preview updates after edits.
+- A **WebFrame** element embeds an online page (or local asset path) in a sandboxed iframe with `referrerpolicy="no-referrer"` and an optional title/reload bar. Add it more than once to place several independent sites in one native Neat app; each gets its own frame name and loaded event.
+- Enter an optional project folder (for example `apps/dashboard`) in the header. **Save** writes `src/app.ui.xml`, `src/app.ui.css`, generated `ui/webframe.json`, `ui/web/{index.html,app.css,app.js,neat-frames.json}`, and `app.nwap`. **Create App** also writes `src/main.nife` using `Neat.Run`, adds a README when one does not exist, refreshes the workspace, and opens the main file.
+
+Build and run the generated app with the normal Nife commands once the Nife compiler/toolchain includes the optional `Neat` library and WebFrame helper. The generated `app.nwap` contains the generated HTML/CSS/JS and the `neat-frames.json` marker that opts the WebFrame helper into remote iframe loading while keeping parent `connect-src` and other WebFrame protections strict.
+
+**Editor limits:** the Arc packer includes the generated UI files only. To bundle local images (`<image src="assets/...">`), copy them into the UI project with the Nife CLI `python3 tools/neat/neat.py build ... --assets assets` or run `nifeweb-pack pack ui -o app.nwap` after copying files into `ui/web/`. The editor validates safe relative image paths but does not import binary assets from the workspace yet.
+
 ## Debug a program
 
 Place the cursor on an executable line and press `F9` to set a breakpoint. Press `F5` to start, or `F11` to pause at entry. Arc saves breakpoints per workspace.
@@ -68,6 +81,7 @@ Search for `Nife:` in the command palette. Commands without a default shortcut a
 | Nife: Run in Terminal | — |
 | Nife: Stop Running Program | — |
 | Nife: Select Target… | — |
+| Nife: Open UI Editor | — |
 | Nife: Open Debugger | — |
 | Nife: Toggle Breakpoint | `F9` |
 | Nife: Start Debugging / Continue | `F5` |

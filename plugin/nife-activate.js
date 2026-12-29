@@ -2,6 +2,7 @@
 import { NifeCore } from "./nife-core.js";
 import { NifeDebugger } from "./nife-debugger.js";
 import { NifeLanguage } from "./nife-language.js";
+import { NifeNeat } from "./nife-neat.js";
 import { NifeTemplates } from "./nife-templates.js";
 import { NifeWorkspace } from "./nife-workspace.js";
 
@@ -669,6 +670,7 @@ async function NifeActivate(api) {
     onDebug: (result) => debugStart(result.mainPath),
     onCreated: () => scheduleIndexRefresh(40),
   });
+  const uiEditorController = NifeNeat.createController(api);
 
   async function debugStart(targetPath = null) {
     if (targetPath) {
@@ -779,6 +781,7 @@ async function NifeActivate(api) {
   registerCommand("debug.restart", "Nife: Restart Debugging", "Restart the active Nife debug session.", () => debugRestart());
   registerCommand("debug.toggle-breakpoint", "Nife: Toggle Breakpoint", "Toggle a breakpoint on the current line.", () => debugToggleBreakpoint());
   registerCommand("debug.open", "Nife: Open Debugger", "Open the Nife Debugger panel.", () => debuggerController.openPanel());
+  registerCommand("ui-editor", "Nife: Open UI Editor", "Open the Neat drag-and-drop XML/CSS UI editor.", () => uiEditorController.openPanel());
   registerCommand("select-target", "Nife: Select Target…", "Choose the Nife compile target.", async () => {
     const current = configString("target", "auto");
     const choice = await api.ui.showQuickPick(
@@ -866,6 +869,13 @@ async function NifeActivate(api) {
     title: "Start or continue Nife debugging (F5)",
     icon: toolbarIcon("debug", "M6 9h12v6a6 6 0 0 1-12 0ZM8 9V8a4 4 0 0 1 8 0v1M9 5 7 3m8 2 2-2M6 10 3 7m15 3 3-3M6 14H2m16 0h4M7 18l-3 3m13-3 3 3M12 14v7", "server"),
     onClick: () => void debugStart(),
+  });
+  api.ui.registerAction({
+    id: "ui-editor",
+    label: "Nife UI Editor",
+    title: "Open the Neat XML/CSS UI editor",
+    icon: toolbarIcon("ui-editor", "M3 5h18v14H3zM3 9h18M9 9v10M12 13h6M12 16h4", "layout"),
+    onClick: () => uiEditorController.openPanel(),
   });
 
   try {
@@ -1002,6 +1012,11 @@ async function NifeActivate(api) {
     }
     try {
       templateController.dispose();
+    } catch {
+      // ignore
+    }
+    try {
+      uiEditorController.dispose();
     } catch {
       // ignore
     }

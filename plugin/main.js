@@ -7,8 +7,9 @@ import { NifeWorkspace } from "./nife-workspace.js";
 import { NifeLanguage } from "./nife-language.js";
 import { NifeDebugger } from "./nife-debugger.js";
 import { NifeTemplates } from "./nife-templates.js";
+import { NifeNeat } from "./nife-neat.js";
 
-const __internals = { NifeDocs, NifeCore, NifeRuntime, NifeWorkspace, NifeLanguage, NifeDebugger, NifeTemplates };
+const __internals = { NifeDocs, NifeCore, NifeRuntime, NifeWorkspace, NifeLanguage, NifeDebugger, NifeTemplates, NifeNeat };
 
 export async function activate(api) {
   return NifeActivate(api);
