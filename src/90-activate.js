@@ -268,10 +268,6 @@ async function NifeActivate(api) {
     }
     setStatus("Nife: Building…");
     try {
-      if (activeText) {
-        const packs = await NifeNeat.prepareSourcePacks(api, activeText);
-        if (showCommand) for (const pack of packs) logLine(`Prepared Neat pack: ${pack.packPath}`);
-      }
       const result = await NifeWorkspace.compileNife(api, {
         activePath: path,
         index,

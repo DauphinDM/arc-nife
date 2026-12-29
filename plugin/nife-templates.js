@@ -140,32 +140,36 @@ const NifeTemplates = (() => {
       id: "neat-ui",
       name: "Neat UI App",
       category: "Desktop",
-      tagline: "Modern XML + CSS desktop app with an embedded WebFrame page.",
-      description: "A polished native window built with the optional Neat library. Design the layout in XML, style it with CSS, embed online pages with WebFrame, and edit everything visually in the Neat UI Editor. Nife source references only the markup and stylesheet; the runtime pack is generated automatically.",
+      tagline: "Native XML + CSS desktop app with built-in widgets.",
+      description: "A polished native window built with the optional Neat library. Design the layout in XML, style it with CSS, and edit everything visually in the Neat UI Editor. Nife renders the interface natively with GTK3 on Linux or Win32 on Windows; no web runtime is required.",
       tone: "accent",
       icon: "layout",
       defaultName: "neat-app",
-      requires: "Needs the optional Neat library and the WebFrame helper (WebKitGTK 4.1 on Linux, WebView2 on Windows).",
+      requires: "Needs the optional Neat library. Linux uses GTK3 and Windows uses Win32. Optional <webview> elements need WebKitGTK on Linux or WebView2 on Windows; this preset does not use one.",
       modules: ["std", "Neat"],
-      highlights: ["XML + CSS layout", "Embedded WebFrame page", "Live visual editor", "Automatic build from markup + CSS"],
+      highlights: ["Native XML + CSS layout", "Built-in widgets and controls", "Live visual editor", "GTK3 and Win32 rendering"],
       debuggable: false,
-      runtimeNote: "This preset calls native WebFrame functions through \`Neat\`, so the source interpreter debugger cannot execute it. Use Run instead.",
+      runtimeNote: "This preset calls native Neat functions, so the source interpreter debugger cannot execute it. Use Run instead.",
       files(vars) {
         const title = escapeNifeString(vars.title);
         const folder = escapeNifeString(vars.folder);
         const xmlText = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+        const displayTitle = xmlText(vars.title);
         const css = `.shell { flex: 1; min-height: 0; }
-.sidebar { flex: 0 0 300px; }
+.sidebar { flex: 0 0 280px; }
 .content { flex: 1; min-height: 0; }
-.content .neat-webview { flex: 1; min-height: 300px; }
-button { min-width: 120px; }
+.cards { margin-top: 4px; }
+.card { gap: 8px; }
+.controls { gap: 10px; }
+.controls .neat-label { font-weight: 600; }
+button { min-width: 140px; }
 `;
-        const root = NifeNeat.parseXml(`<ui title="${xmlText(vars.title)}" name="${xmlText(vars.title)}" width="1120" height="720" theme="auto">
+        const root = NifeNeat.parseXml(`<ui title="${displayTitle}" name="${displayTitle}" width="1120" height="720" theme="auto">
   <row class="shell">
     <panel class="sidebar">
       <badge>Neat UI</badge>
-      <heading level="2">${xmlText(vars.title)}</heading>
-      <text muted="true">A native window built from XML and CSS, with an online page embedded through WebFrame.</text>
+      <heading level="2">${displayTitle}</heading>
+      <text muted="true">A native desktop interface rendered by Nife on GTK3 and Win32.</text>
       <divider />
       <label>Quick actions</label>
       <button id="primary" action="primary" kind="primary">Primary action</button>
@@ -174,27 +178,45 @@ button { min-width: 120px; }
       <text muted="true">Edit src/app.ui.xml and src/app.ui.css in the Neat UI Editor.</text>
     </panel>
     <col class="content">
-      <heading level="1">${xmlText(vars.title)}</heading>
-      <text muted="true">The right pane is a live WebFrame website inside the native app shell.</text>
-      <webframe id="site" src="https://example.com" title="WebFrame" toolbar="true" />
+      <heading level="1">${displayTitle}</heading>
+      <text muted="true">Native widgets from the Neat runtime, laid out in XML and styled with CSS.</text>
+      <grid class="cards" cols="3">
+        <card class="card">
+          <heading level="3">Layout</heading>
+          <text muted="true">Compose rows, columns, grids, and panels in XML.</text>
+        </card>
+        <card class="card">
+          <heading level="3">Style</heading>
+          <text muted="true">Style every widget with CSS and shared theme variables.</text>
+        </card>
+        <card class="card">
+          <heading level="3">Edit</heading>
+          <text muted="true">Open the UI Editor to adjust this screen visually.</text>
+        </card>
+      </grid>
+      <panel class="controls">
+        <label>Project name</label>
+        <input id="project-name" name="projectName" value="${displayTitle}" placeholder="Enter a project name" />
+        <label>Template</label>
+        <select id="template" name="template">
+          <option value="starter">Starter</option>
+          <option value="dashboard" selected="true">Dashboard</option>
+          <option value="settings">Settings</option>
+        </select>
+        <checkbox id="notifications" name="notifications" checked="true">Enable notifications</checkbox>
+        <label>Progress</label>
+        <slider id="progress-slider" name="progress" min="0" max="100" step="5" value="60" />
+        <progress id="progress" value="60" max="100" />
+      </panel>
     </col>
   </row>
 </ui>`);
-        const built = NifeNeat.compileUi(root, css);
-        const pack = NifeNeat.packBytes([
-          { path: "index.html", data: built.html },
-          { path: "app.css", data: built.css },
-          { path: "app.js", data: built.js },
-          { path: "neat-frames.json", data: built.frames },
-        ]);
         const markupPath = `${folder}/src/app.ui.xml`;
         const stylesheetPath = `${folder}/src/app.ui.css`;
         return {
           "src/main.nife": `using std;
 using Neat;
 
-// Neat compiles the markup + stylesheet and loads the generated runtime asset.
-// Arc refreshes that asset from these source files before every Build/Run.
 public i32 Main() {
     return Neat.Run("${title}", 1120, 720, "${markupPath}", "${stylesheetPath}");
 }
@@ -202,133 +224,25 @@ public i32 Main() {
           "README.md": commonReadme(
             this,
             vars,
-            `Neat UI App is a declarative desktop UI built from XML and CSS on top of Nife.WebFrame.
+            `Neat UI App is a declarative native desktop interface built from XML and CSS with the Neat library.
 
-## Markup, stylesheet, and the generated pack
+## Interface files
 
-\`src/main.nife\` references only \`src/app.ui.xml\` and \`src/app.ui.css\`:
+\`src/main.nife\` loads \`src/app.ui.xml\` and \`src/app.ui.css\`:
 
 \`\`\`nife
-return Neat.Run("${vars.title}", 1120, 720, "${markupPath}", "${stylesheetPath}");
+return Neat.Run("${title}", 1120, 720, "${markupPath}", "${stylesheetPath}");
 \`\`\`
 
-Arc compiles those files into the generated sidecar \`src/app.ui.nwap\` before **Build** or **Run**; the Neat UI Editor refreshes it on **Save**. The sidecar is a WebFrame runtime asset (\`index.html\`, \`app.css\`, \`app.js\`, and the \`neat-frames.json\` option marker), not a source file and never referenced from Nife. The preset ships it prebuilt so the compiled app also runs directly from a terminal.
+- Edit the layout in \`src/app.ui.xml\` and the styling in \`src/app.ui.css\`.
+- Or edit the interface visually with **Nife: Open UI Editor**.
+- Nife reads both files directly and renders the interface natively with GTK3 on Linux or Win32 on Windows. Optional \`<webview>\` elements need WebKitGTK on Linux or WebView2 on Windows; this preset does not use one.
+- The XML and CSS are the interface sources; Nife creates no intermediate interface folder or generated bundle.
 
-- Edit the interface visually with **Nife: Open UI Editor**.
-- Or rebuild the sidecar from the terminal (run from this folder):
-  \`\`\`sh
-  python3 /path/to/nife/tools/neat/neat.py build src/app.ui.xml --css src/app.ui.css -o ui --pack src/app.ui.nwap
-  \`\`\`
-- Compile with the command below, then run \`./build/nife/main\` from the workspace root (or \`../build/nife/main\` from this folder).`,
+Compile with the command below, then run \`./build/nife/main\` from the workspace root (or \`../build/nife/main\` from this folder).`,
           ),
           "src/app.ui.xml": `${NifeNeat.serializeXml(root)}\n`,
           "src/app.ui.css": css,
-          "src/app.ui.nwap": pack,
-        };
-      },
-    },
-    {
-      id: "webframe",
-      name: "WebFrame App",
-      category: "Desktop",
-      tagline: "Native WebFrame shell wrapping an online site.",
-      description: "A minimal native window built directly on Nife.WebFrame. The local app.css and app.js chrome surrounds an embedded online website, with a reload action and a prebuilt app.nwap pack. Use it when you want lower-level control than Neat XML markup.",
-      tone: "success",
-      icon: "globe",
-      defaultName: "webframe-shell",
-      requires: "Needs the WebFrame helper (WebKitGTK 4.1 on Linux, WebView2 on Windows).",
-      modules: ["std", "WebFrame"],
-      highlights: ["Direct WebFrame host loop", "Embedded online website", "Editable web/ shell + app.nwap pack"],
-      debuggable: false,
-      runtimeNote: "This preset calls native WebFrame functions, so the source interpreter debugger cannot execute it. Use Run instead.",
-      files(vars) {
-        const title = escapeNifeString(vars.title);
-        const folder = escapeNifeString(vars.folder);
-        const htmlTitle = String(vars.title).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-        const css = `:root { color-scheme: dark; --bg:#10141b; --bar:#171d27; --line:#283243; --text:#e8eef7; --muted:#93a1b5; --accent:#5cc8ff; }
-* { box-sizing: border-box; }
-html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-body { display:flex; flex-direction:column; }
-.shell-bar { display:flex; align-items:center; gap:12px; min-height:48px; padding:0 14px; border-bottom:1px solid var(--line); background:var(--bar); }
-.brand { font-weight:600; font-size:14px; }
-.hint { flex:1; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-button { appearance:none; height:28px; padding:0 12px; border:1px solid var(--line); border-radius:6px; background:#1b2432; color:var(--text); font:inherit; font-size:12px; cursor:pointer; }
-button:hover { border-color:var(--accent); }
-.stage { flex:1; min-height:0; padding:12px; }
-iframe { width:100%; height:100%; border:1px solid var(--line); border-radius:8px; background:#fff; }
-`;
-        const js = `"use strict";
-const frame = document.getElementById("site");
-const reload = document.getElementById("reload");
-if (reload && frame) {
-  reload.addEventListener("click", () => {
-    const src = frame.getAttribute("src") || "https://example.com";
-    frame.setAttribute("src", src);
-  });
-}
-if (window.nife && typeof window.nife.send === "function") {
-  window.nife.send(JSON.stringify({ event: "ready", app: document.title }));
-}
-`;
-        const html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${htmlTitle}</title>
-<link rel="stylesheet" href="app.css">
-<script src="app.js" defer></script>
-</head>
-<body>
-<header class="shell-bar">
-  <span class="brand">${htmlTitle}</span>
-  <span class="hint">WebFrame shell · embedded online website</span>
-  <button id="reload" type="button">Reload page</button>
-</header>
-<main class="stage">
-  <iframe id="site" src="https://example.com" title="Embedded website" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" referrerpolicy="no-referrer"></iframe>
-</main>
-</body>
-</html>
-`;
-        const frames = '{"frames":true}\n';
-        const manifest = `${JSON.stringify({ name: vars.title, entry: "index.html", width: 1024, height: 700 }, null, 2)}\n`;
-        const pack = NifeNeat.packBytes([
-          { path: "index.html", data: html },
-          { path: "app.css", data: css },
-          { path: "app.js", data: js },
-          { path: "neat-frames.json", data: frames },
-        ]);
-        return {
-          "src/main.nife": `using std;
-using WebFrame;
-
-// app.nwap is the WebFrame asset pack built from the web/ folder and webframe.json.
-public i32 Main() {
-    mut str pack = Args.Get(0);
-    if (Str.Length(pack) == 0) { pack = "${folder}/app.nwap"; }
-    return WebFrame.Run("${title}", 1024, 700, pack);
-}
-`,
-          "README.md": commonReadme(
-            this,
-            vars,
-            `WebFrame App wraps an online website in a local native shell.
-
-## What is app.nwap?
-
-\`app.nwap\` is the WebFrame asset pack (NWPK container) that holds \`index.html\`, \`app.css\`, \`app.js\`, and \`neat-frames.json\`. WebFrame serves those files from inside the native app using its private \`nife://app/\` scheme, so the app does not need a local HTTP server. \`neat-frames.json\` opts this pack into embedded remote iframe loading while keeping the shell's scripts and styles local.
-
-- Edit files under \`web/\` for the local shell chrome.
-- Rebuild the pack from this folder with \`nifeweb-pack pack . -o app.nwap\`.
-- Run from the workspace root with \`./build/nife/main ${folder}/app.nwap\`, or from here with \`../build/nife/main app.nwap\`.`,
-          ),
-          "webframe.json": manifest,
-          "web/index.html": html,
-          "web/app.css": css,
-          "web/app.js": js,
-          "web/neat-frames.json": frames,
-          "app.nwap": pack,
         };
       },
     },

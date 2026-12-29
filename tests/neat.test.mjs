@@ -12,7 +12,6 @@ import { createMockArc } from "./mock-arc.mjs";
 const { NifeNeat } = __internals;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NIFE_REPO = process.env.NIFE_REPO || path.resolve(ROOT, "..", "nife");
-const NIFEWEB_PACK = path.join(NIFE_REPO, "build", "nifeweb-pack");
 
 class FakeNode {
   constructor(tag, doc) {
@@ -235,77 +234,34 @@ test("Neat runtime bridge forwards events and applies host commands", () => {
   assert.equal(closed, true);
 });
 
-test("Neat JS packer writes valid NWPK v1 packs for generated assets", async (t) => {
-  const built = NifeNeat.compileUi(NifeNeat.defaultRoot(), ".app { color: red; }\n");
-  const bytes = NifeNeat.packBytes([
-    { path: "index.html", data: built.html },
-    { path: "app.css", data: built.css },
-    { path: "app.js", data: built.js },
-    { path: "neat-frames.json", data: built.frames },
-    { path: "assets/logo.svg", data: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>' },
-  ]);
-  assert.equal(Buffer.from(bytes.slice(0, 4)).toString("ascii"), "NWPK");
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  assert.equal(view.getUint16(4, true), 1);
-  assert.equal(view.getUint32(8, true), 5);
-  assert.equal(view.getUint32(12, true), 3);
-  assert.equal(view.getUint32(24, true) % 16, 0);
-  let tmp;
-  try { tmp = await fs.mkdtemp(path.join(os.tmpdir(), "arc-neat-pack-")); } catch (e) { t.skip("no temp dir"); return; }
-  const file = path.join(tmp, "app.nwap");
-  await fs.writeFile(file, bytes);
-  try {
-    const info = JSON.parse(execFileSync(NIFEWEB_PACK, ["inspect", file, "--json"], { encoding: "utf-8" }));
-    assert.deepEqual(info.entries.map((entry) => entry.path), ["app.css", "app.js", "assets/logo.svg", "index.html", "neat-frames.json"]);
-    assert.equal(info.entries.find((entry) => entry.path === "index.html").mime_id, 1);
-    assert.equal(info.entries.find((entry) => entry.path === "assets/logo.svg").mime_id, 5);
-  } catch (error) {
-    if (error && error.code === "ENOENT") return;
-    throw error;
-  } finally {
-    await fs.rm(tmp, { recursive: true, force: true });
+test("Neat default root uses native controls and optional webview remains supported", () => {
+  const root = NifeNeat.defaultRoot();
+  const serialized = NifeNeat.serializeXml(root);
+  assert.doesNotMatch(serialized, /<(?:webview|webframe)\b/);
+  for (const tag of ["heading", "text", "button", "input", "progress"]) {
+    assert.match(serialized, new RegExp(`<${tag}\\b`), `missing native <${tag}>`);
   }
-});
-
-test("Neat source references prepare sidecar packs from markup and stylesheet", async () => {
-  const source = `using std;
-using Neat;
-// Neat.Run("Old", 100, 100, "missing.ui.xml", "missing.ui.css");
-/* Neat.Open("Old", 100, 100, "missing.ui.xml", "missing.ui.css"); */
-public i32 Main() {
-    return Neat.Run("Demo", 700, 500, "demo/src/app.ui.xml", "demo/src/app.ui.css");
-}
-`;
-  assert.equal(NifeNeat.sourcePackPath("demo/src/app.ui.xml"), "demo/src/app.ui.nwap");
-  assert.equal(NifeNeat.sourcePackPath("demo/app.nwap"), "demo/app.nwap");
-  assert.deepEqual(NifeNeat.extractNeatSourceRefs(source), [{ method: "Run", markup: "demo/src/app.ui.xml", stylesheet: "demo/src/app.ui.css" }]);
-  const mock = createMockArc({ files: {
-    "demo/src/app.ui.xml": '<ui title="Sidecar" width="700" height="500"><col><heading level="1">Sidecar</heading></col></ui>',
-    "demo/src/app.ui.css": ".app { gap: 9px; }",
-  } });
-  const writes = new Map();
-  mock.api.files.writeBytes = async (p, bytes) => { writes.set(p, bytes); mock.state.files.set(p, { text: "binary", mtime: 1 }); };
-  const prepared = await NifeNeat.prepareSourcePacks(mock.api, source);
-  assert.deepEqual(prepared, [{ markup: "demo/src/app.ui.xml", stylesheet: "demo/src/app.ui.css", packPath: "demo/src/app.ui.nwap" }]);
-  const bytes = writes.get("demo/src/app.ui.nwap");
-  assert.ok(bytes && Buffer.from(bytes.slice(0, 4)).toString("ascii") === "NWPK");
-  assert.equal(writes.has("demo/app.nwap"), false);
-  await assert.rejects(
-    () => NifeNeat.prepareSourcePacks(mock.api, 'using Neat; public i32 Main() => Neat.Run("Demo", 700, 500, "missing/src/app.ui.xml", "missing/src/app.ui.css");'),
-    /Neat markup missing\/src\/app\.ui\.xml/,
-  );
-  await assert.rejects(
-    () => NifeNeat.prepareSourcePacks(mock.api, 'using Neat; public i32 Main() => Neat.Run("Demo", 700, 500, "demo/src/app.ui.xml", "../outside.css");'),
-    /inside the workspace/,
-  );
+  const compiled = NifeNeat.compileUi(NifeNeat.parseXml('<ui><col><webframe id="embed" src="https://example.com/frame" title="Embed" /></col></ui>'));
+  assert.match(compiled.html, /neat-webview/);
+  const mock = createMockArc({ files: {} });
+  const controller = NifeNeat.createController(mock.api, { document: new FakeDocument() });
+  const added = controller.addElement("webframe");
+  assert.equal(added.tag, "webframe");
+  controller.updateAttr("src", "https://example.org/frame");
+  controller.updateAttr("title", "Frame");
+  assert.equal(controller.selectedNode().attrs.src, "https://example.org/frame");
+  assert.match(controller.toXml(), /<webview[^>]*src="https:\/\/example\.org\/frame"/);
+  const removed = ["packForBuilt", "packBytes", "crc32", "sourcePackPath", "stripNifeComments", "splitNeatCallArgs", "decodeNifeString", "extractNeatSourceRefs", "normalizeSourcePath", "readWorkspaceSource", "prepareSourcePacks"];
+  for (const name of removed) assert.equal(name in NifeNeat, false, `${name} should not be exported`);
+  controller.dispose();
 });
 
 test("Neat UI editor supports add, move, duplicate, edit, mount and create app", async () => {
   const mock = createMockArc({ files: {} });
   const { api, state } = mock;
   const doc = new FakeDocument();
-  let writtenPack = null;
-  api.files.writeBytes = async (p, bytes) => { if (p.endsWith("app.ui.nwap")) writtenPack = bytes; state.files.set(p, { text: "binary", mtime: 1 }); };
+  const writeBytesCalls = [];
+  api.files.writeBytes = async (p, bytes) => { writeBytesCalls.push(p); state.files.set(p, { text: "binary", mtime: 1 }); };
   const controller = NifeNeat.createController(api, { document: doc, projectPath: "demo" });
   assert.equal(state.panels.get("ui-editor").title, "Neat UI Editor");
   assert.equal(typeof controller.getState().selected, "string");
@@ -365,17 +321,32 @@ test("Neat UI editor supports add, move, duplicate, edit, mount and create app",
   assert.equal(controller.toXml().split("<button").length, before.split("<button").length + 1);
   cleanup();
 
-  await controller.save({ createApp: true });
-  const files = [...state.files.keys()];
-  for (const expected of ["demo/src/app.ui.xml", "demo/src/app.ui.css", "demo/src/main.nife", "demo/ui/webframe.json", "demo/ui/web/index.html", "demo/ui/web/app.css", "demo/ui/web/app.js", "demo/ui/web/neat-frames.json", "demo/src/app.ui.nwap"]) {
-    assert.ok(files.includes(expected), `missing ${expected}`);
-  }
-  assert.equal(files.includes("demo/app.nwap"), false, "root app.nwap is no longer generated");
+  const saved = await controller.save();
+  assert.deepEqual(saved.files, ["demo/src/app.ui.xml", "demo/src/app.ui.css"]);
+  assert.equal("packPath" in saved, false);
+  assert.equal(controller.getState().status, "Saved demo/src/app.ui.xml and demo/src/app.ui.css.");
+  assert.deepEqual([...state.files.keys()].sort(), ["demo/src/app.ui.css", "demo/src/app.ui.xml"]);
+  assert.equal(state.files.has("demo/README.md"), false);
+  const created = await controller.save({ createApp: true });
+  assert.deepEqual(created.files, ["demo/src/app.ui.xml", "demo/src/app.ui.css", "demo/src/main.nife", "demo/README.md"]);
+  assert.equal("packPath" in created, false);
+  const files = [...state.files.keys()].sort();
+  assert.deepEqual(files, ["demo/README.md", "demo/src/app.ui.css", "demo/src/app.ui.xml", "demo/src/main.nife"]);
+  assert.equal(files.some((file) => file.startsWith("demo/ui/") || file.endsWith(".nwap")), false);
+  assert.deepEqual(writeBytesCalls, []);
+  assert.equal(state.createdDirectories.includes("demo/ui"), false);
+  assert.equal(state.createdDirectories.includes("demo/ui/web"), false);
+  assert.equal(controller.getState().status, "Created demo/ app (4 files).");
+  assert.doesNotMatch(controller.getState().status, /generated assets|pack|nwap|ui\//i);
   const main = await api.files.read("demo/src/main.nife");
+  assert.equal(main, controller.mainSource());
   assert.match(main, /using Neat;/);
   assert.match(main, /Neat\.Run\("Neat App", 960, 640, "demo\/src\/app\.ui\.xml", "demo\/src\/app\.ui\.css"\)/);
   assert.doesNotMatch(main, /nwap/);
-  assert.ok(writtenPack && Buffer.from(writtenPack.slice(0, 4)).toString("ascii") === "NWPK");
+  const readme = await api.files.read("demo/README.md");
+  assert.match(readme, /^# Neat App/m);
+  assert.match(readme, /renders natively from `src\/app\.ui\.xml` and `src\/app\.ui\.css`/i);
+  assert.doesNotMatch(readme, /nwap|ui\/|webframe|WebFrame/);
   const nifec = path.join(NIFE_REPO, "build", "nifec");
   if (await fs.stat(nifec).then(() => true, () => false)) {
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "arc-neat-main-"));
